@@ -263,12 +263,71 @@ test('a late completion cannot clear a draft after identity changes', async () =
       overrides={{ auth: { ...connected, user: { uid: 'new-owner' } as any } }}
     />
   )
+  expect(screen.getByRole('textbox')).toBeEnabled()
+  expect(screen.getByRole('textbox')).toHaveValue('Preserved')
   await act(async () => confirm())
   expect(screen.getByRole('textbox')).toHaveValue('Preserved')
   expect(
     screen.queryByText('Your message has been sent')
   ).not.toBeInTheDocument()
 })
+
+test.each(['resolves', 'rejects'])(
+  'the new send stays locked when an obsolete send %s',
+  async (completion) => {
+    const obsolete = Promise.withResolvers<void>()
+    const active = Promise.withResolvers<void>()
+    mockAdd
+      .mockReturnValueOnce(obsolete.promise)
+      .mockReturnValueOnce(active.promise)
+    const user = userEvent.setup()
+    const view = render(
+      <Harness overrides={{ state: { ...state, chatId: 'chat' } }} />
+    )
+    const input = screen.getByRole('textbox')
+    await user.type(input, 'Previous draft')
+    act(submit)
+
+    view.rerender(
+      <Harness
+        overrides={{
+          auth: {
+            ...connected,
+            user: { ...connected.user!, uid: 'new-owner' },
+          },
+        }}
+      />
+    )
+    expect(input).toHaveValue('Previous draft')
+    expect(input).toBeEnabled()
+    await user.clear(input)
+    await user.type(input, 'New draft')
+    act(submit)
+    expect(mockAdd).toHaveBeenCalledTimes(2)
+    expect(mockAdd).toHaveBeenLastCalledWith('chat', {
+      body: 'New draft',
+      from: 'new-owner',
+    })
+
+    await act(async () => {
+      if (completion === 'resolves') obsolete.resolve()
+      else obsolete.reject({ code: 'permission-denied' })
+    })
+    expect(input).toHaveValue('New draft')
+    expect(input).toBeDisabled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('Your message has been sent')
+    ).not.toBeInTheDocument()
+    act(submit)
+    expect(mockAdd).toHaveBeenCalledTimes(2)
+
+    await act(async () => active.resolve())
+    expect(input).toBeEnabled()
+    expect(input).toHaveValue('')
+    expect(screen.getByText('Your message has been sent')).toBeInTheDocument()
+  }
+)
 
 test('closing chat during creation retains the shared conversation without cancelling the submitted write', async () => {
   let created!: (id: string) => void
@@ -290,4 +349,7 @@ test('closing chat during creation retains the shared conversation without cance
   expect(screen.getByTestId('chat-id')).toHaveTextContent(
     'created-while-closed'
   )
+  expect(
+    screen.queryByText('Your message has been sent')
+  ).not.toBeInTheDocument()
 })

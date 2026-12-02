@@ -5,7 +5,7 @@ import React, {
   useReducer,
   useMemo,
   useEffect,
-  useState,
+  useLayoutEffect,
 } from 'react'
 import { createChat, addMessageToChat } from '@/firebase/firestore'
 import DOMPurify from 'dompurify'
@@ -69,54 +69,66 @@ const visuallyHiddenStyles = {
   border: 0,
 }
 
-// Define state and actions for chat component state management
 type ChatComponentState = {
+  ownerId: string | null
   newMessage: string
   error: string | null
+  pendingSend: symbol | null
 }
 
 type ChatComponentAction =
+  | { type: 'CHANGE_OWNER'; ownerId: string | null }
   | { type: 'SET_MESSAGE'; message: string }
-  | { type: 'CLEAR_MESSAGE' }
-  | { type: 'SET_ERROR'; error: string | null }
-  | { type: 'CLEAR_ERROR' }
+  | { type: 'SHOW_ERROR'; error: string | null }
+  | { type: 'START_SEND'; request: symbol }
+  | { type: 'FINISH_SEND'; request: symbol; error: string | null }
 
-// Reducer to manage chat component state
 const chatReducer = (
   state: ChatComponentState,
   action: ChatComponentAction
 ): ChatComponentState => {
   switch (action.type) {
+    case 'CHANGE_OWNER':
+      return {
+        ...state,
+        ownerId: action.ownerId,
+        error: null,
+        pendingSend: null,
+      }
     case 'SET_MESSAGE':
       return { ...state, newMessage: action.message }
-    case 'CLEAR_MESSAGE':
-      return { ...state, newMessage: '' }
-    case 'SET_ERROR':
+    case 'SHOW_ERROR':
       return { ...state, error: action.error }
-    case 'CLEAR_ERROR':
-      return { ...state, error: null }
-    default:
-      return state
+    case 'START_SEND':
+      return { ...state, pendingSend: action.request, error: null }
+    case 'FINISH_SEND':
+      if (state.pendingSend !== action.request) return state
+      return {
+        ...state,
+        pendingSend: null,
+        newMessage: action.error === null ? '' : state.newMessage,
+        error: action.error,
+      }
   }
 }
 
 const Chat: React.FC<ChatProps> = ({ onClose }) => {
   const { state, dispatch, auth, history, messageStatus } =
     useContext(ChatContext)
-  const currentUser = auth.user
-  const [isSending, setIsSending] = useState(false)
-  const submission = useRef<number | null>(null)
-  const generation = useRef(0)
-  const mounted = useRef(false)
+  const ownerId = auth.status === 'ready' ? (auth.user?.uid ?? null) : null
+  const submission = useRef<symbol | null>(null)
   const captionTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const activeUid = useRef(currentUser?.uid)
-  activeUid.current = currentUser?.uid
 
-  // Replace multiple useState calls with useReducer
   const [chatState, chatDispatch] = useReducer(chatReducer, {
+    ownerId,
     newMessage: '',
     error: null,
+    pendingSend: null,
   })
+  if (chatState.ownerId !== ownerId) {
+    chatDispatch({ type: 'CHANGE_OWNER', ownerId })
+  }
+  const isSending = chatState.pendingSend !== null
 
   const messagesEndRef = useRef<HTMLDivElement>(
     null
@@ -125,28 +137,24 @@ const Chat: React.FC<ChatProps> = ({ onClose }) => {
   useAutoScroll(state.messages, messagesEndRef)
 
   const canSend =
-    auth.status === 'ready' &&
-    !!currentUser &&
+    ownerId !== null &&
     history.status === 'ready' &&
     (messageStatus.status === 'ready' || messageStatus.status === 'idle')
 
-  useEffect(() => {
-    ++generation.current
-    submission.current = null
-    setIsSending(false)
-    chatDispatch({ type: 'CLEAR_ERROR' })
-    if (captionTimer.current) clearTimeout(captionTimer.current)
-  }, [currentUser?.uid])
+  const clearCaptionTimer = useCallback(() => {
+    if (captionTimer.current !== null) {
+      clearTimeout(captionTimer.current)
+      captionTimer.current = null
+    }
+  }, [])
 
-  useEffect(() => {
-    mounted.current = true
+  useLayoutEffect(() => {
     return () => {
-      mounted.current = false
-      ++generation.current
-      if (captionTimer.current) clearTimeout(captionTimer.current)
+      submission.current = null
+      clearCaptionTimer()
       dispatch({ type: 'SHOW_CAPTION', payload: false })
     }
-  }, [dispatch])
+  }, [ownerId, dispatch, clearCaptionTimer])
 
   // Focus management - focus text field when chat opens
   useEffect(() => {
@@ -155,15 +163,11 @@ const Chat: React.FC<ChatProps> = ({ onClose }) => {
   }, [])
 
   const isCurrentUser = useCallback(
-    (userId: string) => (currentUser ? userId === currentUser.uid : false),
-    [currentUser]
+    (userId: string) => userId === ownerId,
+    [ownerId]
   )
 
-  // Use useMemo for derived values
-  const textInputIsEmpty = useMemo(
-    () => !chatState.newMessage.trim(),
-    [chatState.newMessage]
-  )
+  const textInputIsEmpty = !chatState.newMessage.trim()
 
   // Handle text input changes
   const handleMessageChange = useCallback(
@@ -175,44 +179,46 @@ const Chat: React.FC<ChatProps> = ({ onClose }) => {
 
   // Clear error handler
   const handleClearError = useCallback(() => {
-    chatDispatch({ type: 'CLEAR_ERROR' })
+    chatDispatch({ type: 'SHOW_ERROR', error: null })
   }, [])
 
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault()
-      if (submission.current !== null || !canSend || !currentUser) return
+      if (submission.current !== null || !canSend || ownerId === null) return
       const trimmedMessage = chatState.newMessage.trim()
       if (trimmedMessage === '') return
       const sanitizedMessage = DOMPurify.sanitize(trimmedMessage).trim()
       if (!sanitizedMessage) {
         chatDispatch({
-          type: 'SET_ERROR',
+          type: 'SHOW_ERROR',
           error: 'Please enter a message before sending.',
         })
         return
       }
 
-      const request = ++generation.current
-      const uid = currentUser.uid
+      const request = Symbol()
       submission.current = request
-      setIsSending(true)
-      chatDispatch({ type: 'CLEAR_ERROR' })
+      chatDispatch({ type: 'START_SEND', request })
+      clearCaptionTimer()
       dispatch({ type: 'SHOW_CAPTION', payload: false })
-      if (captionTimer.current) clearTimeout(captionTimer.current)
-      const isActive = () =>
-        mounted.current &&
-        generation.current === request &&
-        activeUid.current === uid
+
+      const finish = (error: string | null) => {
+        if (submission.current !== request) return false
+        submission.current = null
+        chatDispatch({ type: 'FINISH_SEND', request, error })
+        return true
+      }
+
       try {
         const messageData = {
           body: sanitizedMessage,
-          from: uid,
+          from: ownerId,
         }
 
         let chatId = state.chatId
         if (!chatId) {
-          chatId = await createChat(uid)
+          chatId = await createChat(ownerId)
           if (!chatId)
             throw Object.assign(
               new Error('Chat creation did not return an ID'),
@@ -221,29 +227,28 @@ const Chat: React.FC<ChatProps> = ({ onClose }) => {
           dispatch({ type: 'SET_CHAT_ID', payload: chatId })
         }
         await addMessageToChat(chatId, messageData)
-        if (!isActive()) return
-
-        chatDispatch({ type: 'CLEAR_MESSAGE' })
-        dispatch({ type: 'SHOW_CAPTION', payload: true })
-        captionTimer.current = setTimeout(
-          () => dispatch({ type: 'SHOW_CAPTION', payload: false }),
-          3000
-        )
       } catch (error) {
-        if (!isActive()) return
-        logFirebaseError('send-chat-message', error)
-        chatDispatch({
-          type: 'SET_ERROR',
-          error: 'Failed to send message. Please try again.',
-        })
-      } finally {
-        if (isActive()) {
-          submission.current = null
-          setIsSending(false)
+        if (finish('Failed to send message. Please try again.')) {
+          logFirebaseError('send-chat-message', error)
         }
+        return
       }
+
+      if (!finish(null)) return
+      dispatch({ type: 'SHOW_CAPTION', payload: true })
+      captionTimer.current = setTimeout(() => {
+        captionTimer.current = null
+        dispatch({ type: 'SHOW_CAPTION', payload: false })
+      }, 3000)
     },
-    [chatState.newMessage, currentUser, state.chatId, dispatch, canSend]
+    [
+      chatState.newMessage,
+      ownerId,
+      state.chatId,
+      dispatch,
+      canSend,
+      clearCaptionTimer,
+    ]
   )
 
   return (

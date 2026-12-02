@@ -1,5 +1,5 @@
-import { useContext } from 'react'
-import { act, render, waitFor } from '@testing-library/react'
+import { useContext, useEffect } from 'react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { ChatProvider, ChatContext, type ChatContextProps } from './ChatContext'
 import useFirebaseAuth from '@/hooks/useFirebaseAuth'
 import { getUserChats } from '@/firebase/firestore'
@@ -14,81 +14,139 @@ jest.mock('firebase/firestore', () => ({
   orderBy: jest.fn(),
 }))
 
-let current: ChatContextProps
-let snapshots: ((snapshot: any) => void)[]
-let subscriptions: jest.Mock[]
+type Snapshot = {
+  docs: { data: () => { body: string; from: string } }[]
+}
+let listeners: { next: (snapshot: Snapshot) => void; unsubscribe: jest.Mock }[]
+const mockAuth = useFirebaseAuth as jest.Mock
+const fetchChats = getUserChats as jest.Mock
 const authState = (uid: string | null) => ({
   user: uid ? { uid } : null,
   status: uid ? 'ready' : 'initializing',
   error: null,
   retry: jest.fn(),
 })
-function Consumer() {
-  current = useContext(ChatContext)
-  return <div>{current.state.chatId}</div>
+const snapshot = (from: string): Snapshot => ({
+  docs: [{ data: () => ({ body: `${from}'s message`, from }) }],
+})
+
+function Consumer({ observe }: { observe: (value: ChatContextProps) => void }) {
+  const context = useContext(ChatContext)
+  useEffect(() => {
+    observe(context)
+  }, [context, observe])
+  return <div>{context.state.chatId}</div>
 }
+
 beforeEach(() => {
-  snapshots = []
-  subscriptions = []
-  ;(useFirebaseAuth as jest.Mock).mockReturnValue(authState(null))
-  ;(getUserChats as jest.Mock).mockImplementation(async (uid) => [
-    { id: uid + '-chat' },
-  ])
+  listeners = []
+  mockAuth.mockReturnValue(authState(null))
+  fetchChats.mockImplementation(async (uid: string) => [{ id: uid + '-chat' }])
   ;(onSnapshot as jest.Mock).mockImplementation((_q, next) => {
-    snapshots.push(next)
-    const unsubscribe = jest.fn()
-    subscriptions.push(unsubscribe)
-    return unsubscribe
+    const listener = { next, unsubscribe: jest.fn() }
+    listeners.push(listener)
+    return listener.unsubscribe
   })
 })
 
-test('auth readiness starts history loading and identity changes clear old data and actions', async () => {
-  const view = render(
+test('Alice to Bob to Alice clears each committed view and discards obsolete work', async () => {
+  const observe = jest.fn<void, [ChatContextProps]>()
+  const current = () => observe.mock.lastCall![0]
+  const firstCommitted = () => observe.mock.calls[0][0]
+  const firstAliceRetry = Promise.withResolvers<{ id: string }[]>()
+  const bobHistory = Promise.withResolvers<{ id: string }[]>()
+  const secondAliceHistory = Promise.withResolvers<{ id: string }[]>()
+  fetchChats
+    .mockResolvedValueOnce([{ id: 'alice-chat' }])
+    .mockReturnValueOnce(firstAliceRetry.promise)
+    .mockReturnValueOnce(bobHistory.promise)
+    .mockReturnValueOnce(secondAliceHistory.promise)
+
+  const tree = () => (
     <ChatProvider>
-      <Consumer />
+      <Consumer observe={observe} />
+      <div>Routed content</div>
     </ChatProvider>
   )
-  expect(getUserChats).not.toHaveBeenCalled()
-  ;(useFirebaseAuth as jest.Mock).mockReturnValue(authState('alice'))
-  view.rerender(
-    <ChatProvider>
-      <Consumer />
-    </ChatProvider>
-  )
-  await waitFor(() => expect(current.state.chatId).toBe('alice-chat'))
-  act(() => {
-    snapshots[0]({
-      docs: [{ data: () => ({ body: 'private alice', from: 'alice' }) }],
+  const view = render(tree())
+  const route = screen.getByText('Routed content')
+  const switchTo = (uid: string) => {
+    observe.mockClear()
+    mockAuth.mockReturnValue(authState(uid))
+    view.rerender(tree())
+    expect(firstCommitted()).toMatchObject({
+      auth: { user: { uid } },
+      state: { chatId: null, messages: [], showCaption: false },
+      history: { status: 'loading', error: null },
+      messageStatus: { status: 'idle', error: null },
     })
-    current.dispatch({ type: 'SHOW_CAPTION', payload: true })
-  })
-  const obsoleteDispatch = current.dispatch
-  expect(current.state.messages).toHaveLength(1)
-  ;(useFirebaseAuth as jest.Mock).mockReturnValue(authState('bob'))
-  view.rerender(
-    <ChatProvider>
-      <Consumer />
-    </ChatProvider>
-  )
-  expect(current.state.messages).toEqual([])
-  expect(current.state.showCaption).toBe(false)
-  expect(subscriptions[0]).toHaveBeenCalled()
+    expect(screen.getByText('Routed content')).toBe(route)
+  }
+
+  expect(getUserChats).not.toHaveBeenCalled()
+  switchTo('alice')
+  await waitFor(() => expect(current().state.chatId).toBe('alice-chat'))
   act(() => {
-    obsoleteDispatch({ type: 'SET_CHAT_ID', payload: 'obsolete-alice-chat' })
-    snapshots[0]({ docs: [{ data: () => ({ body: 'obsolete' }) }] })
+    listeners[0].next(snapshot('alice'))
+    current().dispatch({ type: 'SHOW_CAPTION', payload: true })
   })
-  await waitFor(() => expect(current.state.chatId).toBe('bob-chat'))
-  expect(current.state.messages).toEqual([])
+  const firstAliceDispatch = current().dispatch
+  expect(current().state).toMatchObject({
+    messages: [{ body: "alice's message" }],
+    showCaption: true,
+  })
+  act(() => current().history.retry())
+  expect(current().history.status).toBe('loading')
+
+  switchTo('bob')
+  expect(listeners[0].unsubscribe).toHaveBeenCalledTimes(1)
+  await act(async () => bobHistory.resolve([{ id: 'bob-chat' }]))
+  act(() => {
+    listeners[1].next(snapshot('bob'))
+    current().dispatch({ type: 'SHOW_CAPTION', payload: true })
+  })
+  const bobDispatch = current().dispatch
+
+  switchTo('alice')
+  expect(listeners[1].unsubscribe).toHaveBeenCalledTimes(1)
+  await act(async () => {
+    firstAliceDispatch({ type: 'SET_CHAT_ID', payload: 'obsolete-alice-chat' })
+    bobDispatch({ type: 'SHOW_CAPTION', payload: true })
+    listeners[0].next(snapshot('alice'))
+    listeners[1].next(snapshot('bob'))
+    firstAliceRetry.resolve([{ id: 'obsolete-alice-chat' }])
+  })
+  expect(current()).toMatchObject({
+    state: { chatId: null, messages: [], showCaption: false },
+    history: { status: 'loading', error: null },
+    messageStatus: { status: 'idle', error: null },
+  })
+  expect(onSnapshot).toHaveBeenCalledTimes(2)
+
+  await act(async () => secondAliceHistory.resolve([{ id: 'new-alice-chat' }]))
+  expect(current()).toMatchObject({
+    state: { chatId: 'new-alice-chat', messages: [], showCaption: false },
+    history: { status: 'ready', error: null },
+    messageStatus: { status: 'loading', error: null },
+  })
+  expect(fetchChats.mock.calls).toEqual([
+    ['alice'],
+    ['alice'],
+    ['bob'],
+    ['alice'],
+  ])
 })
 
 test('ordinary consumer close and reopen preserves chat ID and subscriptions', async () => {
-  ;(useFirebaseAuth as jest.Mock).mockReturnValue(authState('alice'))
+  const observe = jest.fn<void, [ChatContextProps]>()
+  const current = () => observe.mock.lastCall![0]
+  mockAuth.mockReturnValue(authState('alice'))
   const view = render(
     <ChatProvider>
-      <Consumer />
+      <Consumer observe={observe} />
     </ChatProvider>
   )
-  await waitFor(() => expect(current.state.chatId).toBe('alice-chat'))
+  await waitFor(() => expect(current().state.chatId).toBe('alice-chat'))
   view.rerender(
     <ChatProvider>
       <div>closed</div>
@@ -96,10 +154,10 @@ test('ordinary consumer close and reopen preserves chat ID and subscriptions', a
   )
   view.rerender(
     <ChatProvider>
-      <Consumer />
+      <Consumer observe={observe} />
     </ChatProvider>
   )
-  expect(current.state.chatId).toBe('alice-chat')
+  expect(current().state.chatId).toBe('alice-chat')
   expect(getUserChats).toHaveBeenCalledTimes(1)
   expect(onSnapshot).toHaveBeenCalledTimes(1)
 })

@@ -22,6 +22,18 @@ describe('chatReducer', () => {
     expect(state.messages).toEqual(messages)
   })
 
+  test('ignores messages from a previously selected chat', () => {
+    const state = { ...initial, chatId: 'current-chat' }
+    const messages = [{ body: 'Old message' }] as Message[]
+    expect(
+      chatReducer(state, {
+        type: 'SET_MESSAGES',
+        chatId: 'previous-chat',
+        payload: messages,
+      })
+    ).toBe(state)
+  })
+
   test('handles ADD_MESSAGE', () => {
     const message = {
       body: 'hi',

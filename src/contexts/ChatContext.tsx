@@ -1,11 +1,4 @@
-import React, {
-  createContext,
-  useReducer,
-  useState,
-  useEffect,
-  useRef,
-  useCallback,
-} from 'react'
+import React, { createContext, useState, useCallback } from 'react'
 import { Message } from '@/types/chat'
 import useFirebaseAuth, {
   type FirebaseAuthResult,
@@ -21,7 +14,7 @@ export interface ChatState {
 }
 
 export type ChatAction =
-  | { type: 'SET_MESSAGES'; payload: Message[] }
+  | { type: 'SET_MESSAGES'; payload: Message[]; chatId?: string }
   | { type: 'ADD_MESSAGE'; payload: Message }
   | { type: 'SET_CHAT_ID'; payload: string | null }
   | { type: 'SHOW_CAPTION'; payload: boolean }
@@ -39,7 +32,9 @@ export const chatReducer = (
 ): ChatState => {
   switch (action.type) {
     case 'SET_MESSAGES':
-      return { ...state, messages: action.payload }
+      return action.chatId !== undefined && action.chatId !== state.chatId
+        ? state
+        : { ...state, messages: action.payload }
     case 'ADD_MESSAGE':
       return { ...state, messages: [...state.messages, action.payload] }
     case 'SET_CHAT_ID':
@@ -50,7 +45,9 @@ export const chatReducer = (
             chatId: action.payload,
           }
     case 'SHOW_CAPTION':
-      return { ...state, showCaption: action.payload }
+      return state.showCaption === action.payload
+        ? state
+        : { ...state, showCaption: action.payload }
     case 'RESET_CHAT':
       return initialState
     default:
@@ -86,38 +83,38 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
   const firebaseAuth = useFirebaseAuth()
   const userId =
     firebaseAuth.status === 'ready' ? (firebaseAuth.user?.uid ?? null) : null
-  const [state, dispatch] = useReducer(chatReducer, initialState)
-  const [ownerId, setOwnerId] = useState(userId)
-  const identity = useRef({ userId, generation: 0 })
-  if (identity.current.userId !== userId) {
-    identity.current = { userId, generation: identity.current.generation + 1 }
+  const [ownedChat, setOwnedChat] = useState({
+    ownerId: userId,
+    generation: 0,
+    state: initialState,
+  })
+  const { generation, state } = ownedChat
+  if (ownedChat.ownerId !== userId) {
+    setOwnedChat({
+      ownerId: userId,
+      generation: generation + 1,
+      state: initialState,
+    })
   }
-  const identityGeneration = identity.current.generation
+
   const scopedDispatch = useCallback(
     (action: ChatAction) => {
-      if (identity.current.generation === identityGeneration) dispatch(action)
+      setOwnedChat((current) => {
+        if (current.generation !== generation) return current
+        const next = chatReducer(current.state, action)
+        return next === current.state ? current : { ...current, state: next }
+      })
     },
-    [identityGeneration]
+    [generation]
   )
 
-  useEffect(() => {
-    dispatch({ type: 'RESET_CHAT' })
-    setOwnerId(userId)
-  }, [userId])
-
-  // Mask previous-user data before effects clean up the old subscriptions.
-  const visibleState = ownerId === userId ? state : initialState
   const history = useUserChats(userId, scopedDispatch)
-  const messageStatus = useChatMessages(
-    userId,
-    visibleState.chatId,
-    scopedDispatch
-  )
+  const messageStatus = useChatMessages(userId, state.chatId, scopedDispatch)
 
   return (
     <ChatContext.Provider
       value={{
-        state: visibleState,
+        state,
         dispatch: scopedDispatch,
         auth: firebaseAuth,
         history,
