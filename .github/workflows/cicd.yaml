@@ -34,7 +34,7 @@ jobs:
         run: |
           yarn_bin="$RUNNER_TEMP/yarn-bin"
           mkdir -p "$yarn_bin"
-          ln -s "$GITHUB_WORKSPACE/.yarn/releases/yarn-4.18.1.cjs" "$yarn_bin/yarn"
+          ln -s "$GITHUB_WORKSPACE/.yarn/releases/yarn-4.19.0.cjs" "$yarn_bin/yarn"
           echo "$yarn_bin" >> "$GITHUB_PATH"
 
       - name: INSTALL - node.js, yarn
