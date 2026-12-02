@@ -9,7 +9,7 @@ This project is a personal website for Sinan Bolel. The website includes a home 
 ## Requirements
 
 - Node 26.14.0 LTS (see `.nvmrc`)
-- Yarn 4.18.1 (vendored in `.yarn/releases`)
+- Yarn 4.19.0 (vendored in `.yarn/releases`)
 - Java 21 for Firestore emulator-backed rules tests
 
 ## Technologies Used
