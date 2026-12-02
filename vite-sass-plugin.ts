@@ -60,7 +60,7 @@ export default function sassPlugin(options: SassPluginOptions = {}): Plugin {
 
         return {
           code: result.css,
-          map: result.sourceMap,
+          map: result.sourceMap && JSON.stringify(result.sourceMap),
         }
       } catch (error) {
         console.error('Sass compilation error:', error)

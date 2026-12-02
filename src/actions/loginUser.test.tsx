@@ -29,7 +29,7 @@ describe('loginUser action', () => {
     })
     sessionFn.mockResolvedValue({
       tokens: {
-        accessToken: { toString: () => 'jwtToken' },
+        accessToken: { payload: {}, toString: () => 'jwtToken' },
       },
     })
     userAttributesFn.mockResolvedValue({
@@ -87,7 +87,7 @@ describe('loginUser action', () => {
   test('dispatches LOGIN_FAILURE action if the jwtToken is not valid', async () => {
     sessionFn.mockResolvedValue({
       tokens: {
-        accessToken: { toString: () => '' },
+        accessToken: { payload: {}, toString: () => '' },
       },
     })
     await loginUser(mockDispatch, payload)

@@ -1,7 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import React, { useCallback, useReducer } from 'react'
-import DOMPurify from 'dompurify'
+import { useCallback, useReducer } from 'react'
 import Chat from './Chat'
 import {
   ChatContext,
@@ -16,7 +15,6 @@ jest.mock('@/firebase/firestore', () => ({
   addMessageToChat: jest.fn(),
 }))
 jest.mock('@/hooks/useAutoScroll')
-jest.mock('dompurify', () => ({ sanitize: jest.fn() }))
 
 const mockCreate = createChat as jest.Mock
 const mockAdd = addMessageToChat as jest.Mock
@@ -63,7 +61,6 @@ const submit = () =>
   fireEvent.submit(screen.getByRole('textbox').closest('form')!)
 beforeEach(() => {
   dispatchSpy = jest.fn()
-  ;(DOMPurify.sanitize as jest.Mock).mockImplementation((s: string) => s)
   mockCreate.mockResolvedValue('new-chat')
   mockAdd.mockResolvedValue(undefined)
   log = jest.spyOn(console, 'error').mockImplementation(() => {})
@@ -166,15 +163,31 @@ test('a synchronous submission guard prevents duplicate writes', async () => {
 })
 
 test('rejects content that becomes empty after sanitization', async () => {
-  ;(DOMPurify.sanitize as jest.Mock).mockReturnValue(' ')
+  const draft = '<!-- draft note -->'
   render(<Harness />)
-  await userEvent.type(screen.getByRole('textbox'), 'removed content')
+  await userEvent.type(screen.getByRole('textbox'), draft)
   act(submit)
   expect(
     screen.getByText('Please enter a message before sending.')
   ).toBeInTheDocument()
   expect(mockCreate).not.toHaveBeenCalled()
-  expect(screen.getByRole('textbox')).toHaveValue('removed content')
+  expect(mockAdd).not.toHaveBeenCalled()
+  expect(screen.getByRole('textbox')).toHaveValue(draft)
+})
+
+test('persists sanitized text with Unicode intact', async () => {
+  render(<Harness overrides={{ state: { ...state, chatId: 'existing' } }} />)
+  await userEvent.type(
+    screen.getByRole('textbox'),
+    'Hello 👋<!-- draft note -->'
+  )
+  act(submit)
+  await waitFor(() =>
+    expect(mockAdd).toHaveBeenCalledWith('existing', {
+      body: 'Hello 👋',
+      from: 'owner',
+    })
+  )
 })
 
 test.each([
@@ -250,12 +263,71 @@ test('a late completion cannot clear a draft after identity changes', async () =
       overrides={{ auth: { ...connected, user: { uid: 'new-owner' } as any } }}
     />
   )
+  expect(screen.getByRole('textbox')).toBeEnabled()
+  expect(screen.getByRole('textbox')).toHaveValue('Preserved')
   await act(async () => confirm())
   expect(screen.getByRole('textbox')).toHaveValue('Preserved')
   expect(
     screen.queryByText('Your message has been sent')
   ).not.toBeInTheDocument()
 })
+
+test.each(['resolves', 'rejects'])(
+  'the new send stays locked when an obsolete send %s',
+  async (completion) => {
+    const obsolete = Promise.withResolvers<void>()
+    const active = Promise.withResolvers<void>()
+    mockAdd
+      .mockReturnValueOnce(obsolete.promise)
+      .mockReturnValueOnce(active.promise)
+    const user = userEvent.setup()
+    const view = render(
+      <Harness overrides={{ state: { ...state, chatId: 'chat' } }} />
+    )
+    const input = screen.getByRole('textbox')
+    await user.type(input, 'Previous draft')
+    act(submit)
+
+    view.rerender(
+      <Harness
+        overrides={{
+          auth: {
+            ...connected,
+            user: { ...connected.user!, uid: 'new-owner' },
+          },
+        }}
+      />
+    )
+    expect(input).toHaveValue('Previous draft')
+    expect(input).toBeEnabled()
+    await user.clear(input)
+    await user.type(input, 'New draft')
+    act(submit)
+    expect(mockAdd).toHaveBeenCalledTimes(2)
+    expect(mockAdd).toHaveBeenLastCalledWith('chat', {
+      body: 'New draft',
+      from: 'new-owner',
+    })
+
+    await act(async () => {
+      if (completion === 'resolves') obsolete.resolve()
+      else obsolete.reject({ code: 'permission-denied' })
+    })
+    expect(input).toHaveValue('New draft')
+    expect(input).toBeDisabled()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(
+      screen.queryByText('Your message has been sent')
+    ).not.toBeInTheDocument()
+    act(submit)
+    expect(mockAdd).toHaveBeenCalledTimes(2)
+
+    await act(async () => active.resolve())
+    expect(input).toBeEnabled()
+    expect(input).toHaveValue('')
+    expect(screen.getByText('Your message has been sent')).toBeInTheDocument()
+  }
+)
 
 test('closing chat during creation retains the shared conversation without cancelling the submitted write', async () => {
   let created!: (id: string) => void
@@ -277,4 +349,7 @@ test('closing chat during creation retains the shared conversation without cance
   expect(screen.getByTestId('chat-id')).toHaveTextContent(
     'created-while-closed'
   )
+  expect(
+    screen.queryByText('Your message has been sent')
+  ).not.toBeInTheDocument()
 })

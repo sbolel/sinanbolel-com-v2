@@ -1,5 +1,3 @@
-import path from 'path'
-
 const STORYBOOK_ENV_DEFAULTS = {
   VITE_APP_TITLE: 'Sinan Bolel',
   VITE_CF_DOMAIN: '',
@@ -28,7 +26,11 @@ for (const [key, value] of Object.entries(STORYBOOK_ENV_DEFAULTS)) {
 /** @type { import('@storybook/react-vite').StorybookConfig } */
 const config = {
   stories: ['../src/**/*.mdx', '../src/**/*.stories.@(js|jsx|ts|tsx)'],
-  addons: ['@storybook/addon-links', '@storybook/addon-docs'],
+  addons: [
+    '@storybook/addon-links',
+    '@storybook/addon-docs',
+    '@storybook/addon-themes',
+  ],
   framework: {
     name: '@storybook/react-vite',
     options: {
@@ -40,19 +42,8 @@ const config = {
   core: {
     disableTelemetry: true,
   },
-  docs: {
-    autodocs: 'tag',
-  },
   typescript: {
     check: false,
-    checkOptions: {},
-    reactDocgen: 'react-docgen-typescript',
-    reactDocgenTypescriptOptions: {
-      // speeds up storybook build time
-      allowSyntheticDefaultImports: false,
-      // speeds up storybook build time
-      esModuleInterop: false,
-    },
   },
 }
 
