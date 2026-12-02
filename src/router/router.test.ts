@@ -46,11 +46,10 @@ describe('router configuration', () => {
 
     mockGetJWT.mockRejectedValue(unauthorized)
 
-    const redirectResponse = await authLoader().catch(
-      (error) => error as Response
-    )
-
-    expect(redirectResponse).toBeInstanceOf(Response)
+    const redirectResponse = await authLoader().catch((error: unknown) => error)
+    if (!(redirectResponse instanceof Response)) {
+      throw new Error('Expected a redirect response')
+    }
     expect(redirectResponse.status).toBe(302)
     expect(redirectResponse.headers.get('Location')).toBe(Routes.AUTH_LOGIN)
   })

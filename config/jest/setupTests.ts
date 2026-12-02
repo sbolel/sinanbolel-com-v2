@@ -67,7 +67,7 @@ configure({
 
 // Add support for concurrent act() environments
 // This helps with "Warning: The current testing environment is not configured to support act(...)"
-globalThis.IS_REACT_ACT_ENVIRONMENT = true
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
 // Extra configuration to deal with react-hook-form state updates
 // This prevents "not configured to support act(...)" warnings with hooks that cause nested state updates

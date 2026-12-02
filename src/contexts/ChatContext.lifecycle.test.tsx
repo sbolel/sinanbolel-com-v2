@@ -1,4 +1,4 @@
-import React, { useContext } from 'react'
+import { useContext } from 'react'
 import { act, render, waitFor } from '@testing-library/react'
 import { ChatProvider, ChatContext, type ChatContextProps } from './ChatContext'
 import useFirebaseAuth from '@/hooks/useFirebaseAuth'

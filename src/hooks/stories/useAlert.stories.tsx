@@ -71,31 +71,23 @@ export default {
   argTypes: {
     autoHide: {
       control: 'boolean',
-      defaultValue: true,
     },
     message: {
       control: 'text',
-      defaultValue: DEFAULT_MESSAGE,
     },
     severity: {
       control: 'select',
-      defaultValue: DEFAULT_SEVERITY,
       options: ['success', 'error', 'info'],
     },
     timeout: {
       control: 'number',
-      defaultValue: DEFAULT_ALERT_TIMEOUT,
     },
   },
-} as Meta<Story>
+} as Meta<AlertProps>
 
 export const Playground: Story = {
-  render: (_, { args }) => <AlertComponent {...args} />,
-}
-
-Playground.parameters = {
-  title: 'Hooks/Alerts/Playground',
-  defaultValues: {
+  render: (args) => <AlertComponent {...args} />,
+  args: {
     autoHide: true,
     message: DEFAULT_MESSAGE,
     severity: DEFAULT_SEVERITY,

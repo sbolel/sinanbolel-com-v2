@@ -68,6 +68,7 @@ describe('useDialog', () => {
       result.current[0]({
         children: <div>child</div>,
         props: {
+          open: true,
           'aria-labelledby': 'custom-title',
           'aria-describedby': 'custom-description',
         },

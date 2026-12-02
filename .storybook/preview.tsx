@@ -1,4 +1,3 @@
-import React from 'react'
 import { withThemeFromJSXProvider } from '@storybook/addon-themes'
 import CssBaseline from '@mui/material/CssBaseline'
 import { ThemeProvider } from '@mui/material/styles'

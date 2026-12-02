@@ -43,6 +43,7 @@ const mockFetchAuthSession = fetchAuthSession as jest.MockedFunction<
 const mockSession = (jwtToken: string) => ({
   tokens: {
     accessToken: {
+      payload: {},
       toString: () => jwtToken,
     },
   },

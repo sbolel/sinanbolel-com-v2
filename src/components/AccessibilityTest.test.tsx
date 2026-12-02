@@ -7,16 +7,7 @@ import { Timestamp } from 'firebase/firestore'
 import Image from './Image'
 import MessageBubble from './Chat/MessageBubble'
 
-// Mock Firebase timestamp
-const mockTimestamp = {
-  toDate: () => new Date('2024-01-01T12:00:00Z'),
-  seconds: 1704110400,
-  nanoseconds: 0,
-  toMillis: () => 1704110400000,
-  isEqual: () => false,
-  toJSON: () => ({ seconds: 1704110400, nanoseconds: 0 }),
-  valueOf: () => '2024-01-01T12:00:00Z',
-} as Timestamp
+const mockTimestamp = Timestamp.fromMillis(1704110400000)
 
 describe('Accessibility Enhancements', () => {
   describe('Image Component', () => {
