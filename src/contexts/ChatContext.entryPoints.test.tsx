@@ -28,9 +28,14 @@ import Root from '@/Root'
 import Home from '@/views/Home/Home'
 import AppLayout from '@/layouts/AppLayout/AppLayout'
 import { auth, db } from '@/firebase'
+import { findOrCreateConversation } from '@/firebase/chatConversation'
 
 jest.mock('@/views/Home/Home.module.scss', () => ({}), { virtual: true })
 jest.mock('@/hooks/useAutoScroll')
+jest.mock('@/firebase/chatConversation', () => ({
+  ...jest.requireActual('@/firebase/chatConversation'),
+  findOrCreateConversation: jest.fn(),
+}))
 
 jest.mock('firebase/auth', () => ({
   getAdditionalUserInfo: jest.fn(),
@@ -159,6 +164,7 @@ beforeEach(() => {
   jest
     .mocked(addDoc)
     .mockResolvedValue({ id: 'new-chat' } as Awaited<ReturnType<typeof addDoc>>)
+  jest.mocked(findOrCreateConversation).mockResolvedValue('new-chat')
 })
 
 test.each(['/', '/dashboard'] as const)(
@@ -207,6 +213,7 @@ test.each(['/', '/dashboard'] as const)(
     expect(getDocs).not.toHaveBeenCalled()
     expect(onSnapshot).not.toHaveBeenCalled()
     expect(addDoc).not.toHaveBeenCalled()
+    expect(findOrCreateConversation).not.toHaveBeenCalled()
   }
 )
 
@@ -247,20 +254,13 @@ test.each(['/', '/dashboard'] as const)(
       { merge: true }
     )
     expect(addDoc).not.toHaveBeenCalled()
+    expect(findOrCreateConversation).not.toHaveBeenCalled()
 
     fireEvent.change(input, { target: { value: 'Hello from the new visitor' } })
     await click(reopened.getByRole('button', { name: 'send message' }))
-    await waitFor(() => expect(addDoc).toHaveBeenCalledTimes(2))
-    expect(addDoc).toHaveBeenNthCalledWith(
-      1,
-      { path: 'chats' },
-      {
-        userId: 'new-visitor',
-        createdAt: 'server-time',
-      }
-    )
-    expect(addDoc).toHaveBeenNthCalledWith(
-      2,
+    await waitFor(() => expect(addDoc).toHaveBeenCalledTimes(1))
+    expect(findOrCreateConversation).toHaveBeenCalledTimes(1)
+    expect(addDoc).toHaveBeenCalledWith(
       { path: 'chats/new-chat/messages' },
       {
         from: 'new-visitor',
@@ -320,6 +320,7 @@ test.each(['/', '/dashboard'] as const)(
     )
     expect(signInAnonymously).not.toHaveBeenCalled()
     expect(setDoc).not.toHaveBeenCalled()
+    expect(findOrCreateConversation).not.toHaveBeenCalled()
   }
 )
 
@@ -365,6 +366,80 @@ function enterMessage(dialog: ReturnType<typeof within>, body: string) {
   return dialog.getByRole('button', { name: 'send message' })
 }
 
+describe.each(['/', '/dashboard'] as const)(
+  '%s signup capabilities',
+  (path) => {
+    test.each([
+      ['missing', undefined],
+      [
+        'denied',
+        {
+          request: () =>
+            Promise.reject(new DOMException('Lock denied', 'SecurityError')),
+        },
+      ],
+    ] as const)(
+      'explains how to enable %s tab coordination without offering signup retry',
+      async (_availability, unavailableLocks) => {
+        const locks = Object.getOwnPropertyDescriptor(navigator, 'locks')!
+        Object.defineProperty(navigator, 'locks', {
+          ...locks,
+          value: unavailableLocks,
+        })
+        const log = jest.spyOn(console, 'error').mockImplementation(() => {})
+        try {
+          renderEntryPoint(path)
+          await restoreAuth()
+          const dialog = await openChat()
+          await click(dialog.getByRole('button', { name: 'Start chat' }))
+          expect(dialog.getByRole('alert')).toHaveTextContent(
+            /open this site over HTTPS in an up-to-date browser/i
+          )
+          expect(dialog.queryByRole('button', { name: 'Retry' })).toBeNull()
+          expect(signInAnonymously).not.toHaveBeenCalled()
+          expect(setDoc).not.toHaveBeenCalled()
+        } finally {
+          Object.defineProperty(navigator, 'locks', locks)
+          log.mockRestore()
+        }
+      }
+    )
+
+    test.each(['getItem', 'setItem'] as const)(
+      'offers a reload after access to shared storage through %s is denied',
+      async (method) => {
+        const storage = jest
+          .spyOn(Storage.prototype, method)
+          .mockImplementation(() => {
+            throw new DOMException(
+              'Browser blocked site storage',
+              'SecurityError'
+            )
+          })
+        const log = jest.spyOn(console, 'error').mockImplementation(() => {})
+        try {
+          renderEntryPoint(path)
+          await restoreAuth()
+          const dialog = await openChat()
+          await click(dialog.getByRole('button', { name: 'Start chat' }))
+          expect(dialog.getByRole('alert')).toHaveTextContent(
+            /allow site storage for this site, then reload/i
+          )
+          expect(
+            dialog.getByRole('button', { name: 'Reload page' })
+          ).toBeEnabled()
+          expect(dialog.queryByRole('button', { name: 'Retry' })).toBeNull()
+          expect(signInAnonymously).not.toHaveBeenCalled()
+          expect(setDoc).not.toHaveBeenCalled()
+        } finally {
+          storage.mockRestore()
+          log.mockRestore()
+        }
+      }
+    )
+  }
+)
+
 test.each(['/', '/dashboard'] as const)(
   '%s offers page reload when Firebase cannot restore auth',
   async (path) => {
@@ -393,9 +468,7 @@ test.each(['/', '/dashboard'] as const)(
     >
     jest
       .mocked(addDoc)
-      .mockResolvedValueOnce(conversation)
       .mockReturnValueOnce(firstWrite.promise)
-      .mockResolvedValueOnce(conversation)
       .mockRejectedValueOnce({ code: 'unavailable' })
     const log = jest.spyOn(console, 'error').mockImplementation(() => {})
     try {
@@ -403,7 +476,7 @@ test.each(['/', '/dashboard'] as const)(
       await restoreAuth(returningVisitor)
       const dialog = await openChat()
       await click(enterMessage(dialog, 'Private to UID A'))
-      expect(addDoc).toHaveBeenCalledTimes(2)
+      expect(addDoc).toHaveBeenCalledTimes(1)
       act(() => observeUser(null))
       await click(dialog.getByRole('button', { name: 'Start chat' }))
       expect(dialog.getByRole('textbox')).toHaveValue('')
@@ -452,10 +525,12 @@ test.each(['/', '/dashboard'] as const)(
       const dialog = await openChat()
       expect(enterMessage(dialog, 'Keep this draft')).toBeDisabled()
       expect(addDoc).not.toHaveBeenCalled()
+      expect(findOrCreateConversation).not.toHaveBeenCalled()
       await click(dialog.getByRole('button', { name: 'Retry' }))
       expect(dialog.getByRole('textbox')).toHaveValue('Keep this draft')
       await click(dialog.getByRole('button', { name: 'send message' }))
       expect(addDoc).toHaveBeenCalledTimes(1)
+      expect(findOrCreateConversation).not.toHaveBeenCalled()
       expect(addDoc).toHaveBeenCalledWith(
         { path: 'chats/old-chat/messages' },
         {
@@ -473,8 +548,8 @@ test.each(['/', '/dashboard'] as const)(
 test.each(['/', '/dashboard'] as const)(
   '%s reuses pending conversation creation after the composer remounts',
   async (path) => {
-    const creation = Promise.withResolvers<Awaited<ReturnType<typeof addDoc>>>()
-    jest.mocked(addDoc).mockReturnValueOnce(creation.promise)
+    const creation = Promise.withResolvers<string>()
+    jest.mocked(findOrCreateConversation).mockReturnValueOnce(creation.promise)
     renderEntryPoint(path)
     await restoreAuth(returningVisitor)
     const dialog = await openChat()
@@ -485,11 +560,10 @@ test.each(['/', '/dashboard'] as const)(
     )
     const reopened = await openChat()
     await click(enterMessage(reopened, 'Sent after opening'))
-    expect(addDoc).toHaveBeenCalledTimes(1)
-    await act(async () =>
-      creation.resolve({ id: 'one-chat' } as Awaited<ReturnType<typeof addDoc>>)
-    )
-    expect(addDoc).toHaveBeenCalledTimes(3)
+    expect(addDoc).not.toHaveBeenCalled()
+    expect(findOrCreateConversation).toHaveBeenCalledTimes(1)
+    await act(async () => creation.resolve('one-chat'))
+    expect(addDoc).toHaveBeenCalledTimes(2)
     for (const body of ['Sent before closing', 'Sent after opening']) {
       expect(addDoc).toHaveBeenCalledWith(
         { path: 'chats/one-chat/messages' },

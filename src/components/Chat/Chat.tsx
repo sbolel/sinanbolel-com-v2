@@ -21,7 +21,11 @@ import CloseIcon from '@mui/icons-material/Close'
 import { ChatContext } from '@/contexts/ChatContext'
 import MessageBubble from '@/components/Chat/MessageBubble'
 import useAutoScroll from '@/hooks/useAutoScroll'
-import { logFirebaseError } from '@/firebase/errors'
+import {
+  CHAT_SIGNUP_LOCKS_UNAVAILABLE,
+  CHAT_SIGNUP_STORAGE_UNAVAILABLE,
+  logFirebaseError,
+} from '@/firebase/errors'
 
 interface ChatProps {
   onClose: () => void
@@ -118,6 +122,11 @@ const Chat: React.FC<ChatProps> = ({ onClose, open }) => {
     useContext(ChatContext)
   const ownerId = auth.status === 'ready' ? (auth.user?.uid ?? null) : null
   const needsConsent = auth.status === 'consent-required'
+  const signupLocksUnavailable = auth.error === CHAT_SIGNUP_LOCKS_UNAVAILABLE
+  const signupStorageUnavailable =
+    auth.error === CHAT_SIGNUP_STORAGE_UNAVAILABLE
+  const needsReload =
+    auth.status === 'restore-error' || signupStorageUnavailable
   const submission = useRef<symbol | null>(null)
   const captionTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -338,14 +347,20 @@ const Chat: React.FC<ChatProps> = ({ onClose, open }) => {
         <Alert
           severity="error"
           action={
-            <Button color="inherit" onClick={auth.retry}>
-              {auth.status === 'restore-error' ? 'Reload page' : 'Retry'}
-            </Button>
+            !signupLocksUnavailable && (
+              <Button color="inherit" onClick={auth.retry}>
+                {needsReload ? 'Reload page' : 'Retry'}
+              </Button>
+            )
           }
         >
-          {auth.status === 'restore-error'
-            ? 'Could not restore chat. Reload the page to try again.'
-            : 'Could not connect to chat. Please try again.'}
+          {signupLocksUnavailable
+            ? 'Chat needs to coordinate sign-in across tabs. Open this site over HTTPS in an up-to-date browser with Web Locks enabled.'
+            : signupStorageUnavailable
+              ? 'Chat needs shared browser storage. Allow site storage for this site, then reload to start chat.'
+              : auth.status === 'restore-error'
+                ? 'Could not restore chat. Reload the page to try again.'
+                : 'Could not connect to chat. Please try again.'}
         </Alert>
       )}
       {history.status === 'error' && (

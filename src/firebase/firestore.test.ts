@@ -7,6 +7,11 @@ import {
   setDoc,
 } from 'firebase/firestore'
 import { addMessageToChat, createChat, createSession } from './firestore'
+import { findOrCreateConversation } from './chatConversation'
+
+jest.mock('./chatConversation', () => ({
+  findOrCreateConversation: jest.fn(),
+}))
 
 jest.mock('firebase/firestore', () => ({
   addDoc: jest.fn(),
@@ -26,6 +31,7 @@ beforeEach(() => {
   ;(collection as jest.Mock).mockReturnValue('collection')
   ;(serverTimestamp as jest.Mock).mockReturnValue('server-time')
   ;(addDoc as jest.Mock).mockResolvedValue({ id: 'chat-id' })
+  jest.mocked(findOrCreateConversation).mockResolvedValue('chat-id')
 })
 
 test('writes the session document for the newly signed-in UID', async () => {
@@ -46,12 +52,13 @@ test('rejects session creation if a different UID became active', async () => {
   expect(setDoc).not.toHaveBeenCalled()
 })
 
-test('creates a chat for the expected authenticated user', async () => {
+test('resolves a chat for the expected authenticated user', async () => {
   await expect(createChat('owner')).resolves.toBe('chat-id')
-  expect(addDoc).toHaveBeenCalledWith('collection', {
-    userId: 'owner',
-    createdAt: 'server-time',
-  })
+  expect(findOrCreateConversation).toHaveBeenCalledWith(
+    db,
+    'owner',
+    expect.any(Function)
+  )
 })
 
 test.each([null, { uid: 'other' }])(
@@ -61,7 +68,7 @@ test.each([null, { uid: 'other' }])(
     await expect(createChat('owner')).rejects.toMatchObject({
       code: 'chat/auth-changed',
     })
-    expect(addDoc).not.toHaveBeenCalled()
+    expect(findOrCreateConversation).not.toHaveBeenCalled()
   }
 )
 

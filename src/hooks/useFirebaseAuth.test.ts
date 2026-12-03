@@ -3,6 +3,7 @@ import type { User } from 'firebase/auth'
 import useFirebaseAuth from './useFirebaseAuth'
 import { auth } from '@/firebase'
 import { startAnonymousChat } from '@/firebase/auth'
+import { CHAT_SIGNUP_STORAGE_UNAVAILABLE } from '@/firebase/errors'
 
 jest.mock('@/firebase/auth', () => ({ startAnonymousChat: jest.fn() }))
 
@@ -107,6 +108,25 @@ test('keeps an approved attempt pending until Firebase signs in', async () => {
     signup.resolve(visitor)
   })
   expect(result.current).toMatchObject({ status: 'ready', user: visitor })
+  expect(connect).toHaveBeenCalledTimes(1)
+})
+
+test('storage recovery reloads the page without retrying signup', async () => {
+  const reload = jest.fn()
+  connect.mockRejectedValueOnce({ code: CHAT_SIGNUP_STORAGE_UNAVAILABLE })
+  const { result, unmount } = renderHook(() => useFirebaseAuth(reload))
+  act(() => observeUser(null))
+
+  await act(async () => result.current.startChat())
+  expect(result.current.error).toBe(CHAT_SIGNUP_STORAGE_UNAVAILABLE)
+  act(() => result.current.retry())
+  expect(reload).toHaveBeenCalledTimes(1)
+  expect(connect).toHaveBeenCalledTimes(1)
+  unmount()
+
+  const restarted = renderHook(() => useFirebaseAuth(reload))
+  act(() => observeUser(null))
+  expect(restarted.result.current.status).toBe('consent-required')
   expect(connect).toHaveBeenCalledTimes(1)
 })
 

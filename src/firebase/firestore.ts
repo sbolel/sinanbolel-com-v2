@@ -3,15 +3,15 @@ import {
   collection,
   doc,
   getDocs,
-  limit,
-  orderBy,
-  query,
   serverTimestamp,
   setDoc,
-  where,
 } from 'firebase/firestore'
 import type { Chat } from '@/types/chat'
 import { db, auth } from '@/firebase'
+import {
+  findOrCreateConversation,
+  latestChatQuery,
+} from '@/firebase/chatConversation'
 
 const requireChatUser = (expectedUid: string): void => {
   if (!expectedUid || auth.currentUser?.uid !== expectedUid) {
@@ -41,10 +41,9 @@ export const createChat = async (expectedUid: string): Promise<string> => {
   const pending = pendingChatCreations.get(expectedUid)
   if (pending) return pending
 
-  const creation = addDoc(collection(db, 'chats'), {
-    userId: expectedUid,
-    createdAt: serverTimestamp(),
-  }).then((chatRef) => chatRef.id)
+  const creation = findOrCreateConversation(db, expectedUid, () =>
+    requireChatUser(expectedUid)
+  )
   pendingChatCreations.set(expectedUid, creation)
   try {
     return await creation
@@ -67,13 +66,7 @@ export const addMessageToChat = async (
 }
 
 export const getUserChats = async (userId: string): Promise<Chat[]> => {
-  const chatsQuery = query(
-    collection(db, 'chats'),
-    where('userId', '==', userId),
-    orderBy('createdAt', 'desc'),
-    limit(1)
-  )
-  const querySnapshot = await getDocs(chatsQuery)
+  const querySnapshot = await getDocs(latestChatQuery(db, userId))
   if (querySnapshot.empty && querySnapshot.metadata.fromCache) {
     throw Object.assign(new Error('Chat history could not be confirmed'), {
       code: 'unavailable',

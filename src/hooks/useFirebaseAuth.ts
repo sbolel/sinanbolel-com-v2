@@ -3,7 +3,12 @@ import type { User } from 'firebase/auth'
 import { auth } from '@/firebase'
 import { startAnonymousChat } from '@/firebase/auth'
 import { noteChatUser } from '@/firebase/chatSignup'
-import { firebaseErrorCode, logFirebaseError } from '@/firebase/errors'
+import {
+  CHAT_SIGNUP_LOCKS_UNAVAILABLE,
+  CHAT_SIGNUP_STORAGE_UNAVAILABLE,
+  firebaseErrorCode,
+  logFirebaseError,
+} from '@/firebase/errors'
 
 export interface FirebaseAuthState {
   user: User | null
@@ -132,12 +137,18 @@ const useFirebaseAuth = (reloadPage = reloadChatPage): FirebaseAuthResult => {
     if (state.status === 'consent-required') connect()
   }, [state.status, connect])
   const retry = useCallback(() => {
-    if (state.status === 'restore-error') {
+    if (
+      state.status === 'restore-error' ||
+      state.error === CHAT_SIGNUP_STORAGE_UNAVAILABLE
+    ) {
       reloadPage()
-    } else if (state.status === 'error') {
+    } else if (
+      state.status === 'error' &&
+      state.error !== CHAT_SIGNUP_LOCKS_UNAVAILABLE
+    ) {
       connect()
     }
-  }, [state.status, connect, reloadPage])
+  }, [state.status, state.error, connect, reloadPage])
 
   return { ...state, startChat, retry }
 }
