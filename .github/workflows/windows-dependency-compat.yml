@@ -1,0 +1,32 @@
+name: Windows dependency compatibility
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/windows-dependency-compat.yml'
+      - '.nvmrc'
+      - '.yarn/releases/**'
+      - '.yarnrc.yml'
+      - 'package.json'
+      - 'scripts/dependency-compat.test.mjs'
+      - 'yarn.lock'
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-compat:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+      - name: Install locked dependencies
+        run: |
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).packageManager -replace '^yarn@', ''
+          node ".yarn/releases/yarn-$version.cjs" install --immutable --mode=skip-build
+      - name: Run dependency compatibility tests
+        run: node --test scripts/dependency-compat.test.mjs
