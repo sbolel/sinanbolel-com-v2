@@ -94,7 +94,7 @@ messages outside the release scope unless the change explicitly requires them.
 ## Running the Project
 
 1. Start the development server with `yarn start`
-2. Build for production with `yarn build`
+2. Build for production with `yarn build`, which checks the SEO artifacts and serves them through the local Firebase Hosting emulator
 3. Run all checks with `yarn ci`, including Firestore rules validation through the local Firestore emulator
 
 ## Contributing
