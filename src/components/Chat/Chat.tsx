@@ -23,6 +23,7 @@ import { ChatContext } from '@/contexts/ChatContext'
 import MessageBubble from '@/components/Chat/MessageBubble'
 import useAutoScroll from '@/hooks/useAutoScroll'
 import { logFirebaseError } from '@/firebase/errors'
+import { MAX_CHAT_MESSAGE_BYTES } from '@/types/chat'
 
 interface ChatProps {
   onClose?: () => void
@@ -188,11 +189,20 @@ const Chat: React.FC<ChatProps> = ({ onClose }) => {
       if (submission.current !== null || !canSend || ownerId === null) return
       const trimmedMessage = chatState.newMessage.trim()
       if (trimmedMessage === '') return
-      const sanitizedMessage = DOMPurify.sanitize(trimmedMessage).trim()
-      if (!sanitizedMessage) {
+      const body = DOMPurify.sanitize(trimmedMessage, {
+        RETURN_DOM_FRAGMENT: true,
+      }).textContent?.trim()
+      if (!body) {
         chatDispatch({
           type: 'SHOW_ERROR',
           error: 'Please enter a message before sending.',
+        })
+        return
+      }
+      if (new TextEncoder().encode(body).byteLength > MAX_CHAT_MESSAGE_BYTES) {
+        chatDispatch({
+          type: 'SHOW_ERROR',
+          error: `Message is too long. Shorten it to ${MAX_CHAT_MESSAGE_BYTES.toLocaleString('en-US')} bytes or less.`,
         })
         return
       }
@@ -212,7 +222,7 @@ const Chat: React.FC<ChatProps> = ({ onClose }) => {
 
       try {
         const messageData = {
-          body: sanitizedMessage,
+          body,
           from: ownerId,
         }
 

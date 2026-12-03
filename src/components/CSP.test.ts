@@ -1,42 +1,52 @@
-import * as fs from 'fs'
-import * as path from 'path'
-import { describe, it, expect } from '@jest/globals'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from '@jest/globals'
+import firebaseConfig from '../../firebase.json'
 
-describe('Content Security Policy', () => {
-  it('should have CSP meta tag in index.html', async () => {
-    // Read the index.html file from the repository
-    const indexHtmlPath = path.join(__dirname, '../../index.html')
-    const indexHtml = fs.readFileSync(indexHtmlPath, 'utf-8')
+const hostingHeaders = firebaseConfig.hosting.headers.flatMap(
+  ({ headers }) => headers
+)
 
-    // Check that CSP meta tag exists
-    expect(indexHtml).toContain('http-equiv="Content-Security-Policy"')
-    expect(indexHtml).toContain("default-src 'self'")
-    expect(indexHtml).toContain("script-src 'self'")
-    expect(indexHtml).toContain("style-src 'self' 'unsafe-inline'")
-    expect(indexHtml).toContain("img-src 'self' data:")
-    expect(indexHtml).toContain("font-src 'self' data:")
-  })
-
-  it('should have correct CSP directives for external services', async () => {
-    const indexHtmlPath = path.join(__dirname, '../../index.html')
-    const indexHtml = fs.readFileSync(indexHtmlPath, 'utf-8')
-
-    // Check for external service domains
-    expect(indexHtml).toContain('https://*.googleapis.com')
-    expect(indexHtml).toContain('https://*.firebaseio.com')
-    expect(indexHtml).toContain('https://cognito-idp.us-east-1.amazonaws.com')
-  })
-
-  it('should have security directives in CSP', async () => {
-    const indexHtmlPath = path.join(__dirname, '../../index.html')
-    const indexHtml = fs.readFileSync(indexHtmlPath, 'utf-8')
-
-    // Check for security directives
-    expect(indexHtml).toContain("object-src 'none'")
-    expect(indexHtml).toContain("base-uri 'self'")
-    expect(indexHtml).toContain('upgrade-insecure-requests')
-    expect(indexHtml).toContain(
-      "'sha256-Z2/iFzh9VMlVkEOar1f/oSHWwQk3ve1qk/C2WdsC4Xk='"
+describe('Content Security Policy rollout', () => {
+  it('enforces the existing meta policy during the Report-Only rollout', () => {
+    const html = readFileSync(join(__dirname, '../../index.html'), 'utf8')
+    const document = new DOMParser().parseFromString(html, 'text/html')
+    const meta = document.head.querySelectorAll<HTMLMetaElement>(
+      'meta[http-equiv="Content-Security-Policy"]'
     )
+
+    expect(meta).toHaveLength(1)
+    expect(meta[0].content).toContain("script-src 'self'")
+    expect(meta[0].content).toContain("object-src 'none'")
+    expect(hostingHeaders.map(({ key }) => key.toLowerCase())).not.toContain(
+      'content-security-policy'
+    )
+  })
+
+  it('reports against one policy with exact service origins', () => {
+    const candidates = hostingHeaders.filter(
+      ({ key }) => key.toLowerCase() === 'content-security-policy-report-only'
+    )
+    expect(candidates).toHaveLength(1)
+
+    const directives = new Map(
+      candidates[0].value.split(';').map((directive) => {
+        const [name, ...sources] = directive.trim().split(/\s+/)
+        return [name, sources]
+      })
+    )
+    expect(directives.get('default-src')).toEqual(["'self'"])
+    expect(directives.get('script-src')).toEqual(["'self'"])
+    expect(directives.get('frame-ancestors')).toEqual(["'none'"])
+    expect(directives.get('object-src')).toEqual(["'none'"])
+    expect(directives.get('base-uri')).toEqual(["'self'"])
+    expect(directives.get('form-action')).toEqual(["'self'"])
+    expect(directives.get('connect-src')?.toSorted()).toEqual([
+      "'self'",
+      'https://cognito-idp.us-east-1.amazonaws.com',
+      'https://firestore.googleapis.com',
+      'https://identitytoolkit.googleapis.com',
+      'https://securetoken.googleapis.com',
+    ])
   })
 })
