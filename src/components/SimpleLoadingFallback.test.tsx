@@ -3,5 +3,6 @@ import Fallback from '@/components/SimpleLoadingFallback'
 
 test('renders', () => {
   render(<Fallback />)
-  expect(screen.getByTestId('simple-loading-fallback')).toBeInTheDocument()
+  expect(screen.getByRole('main')).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('Loading page…')
 })

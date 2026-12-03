@@ -24,6 +24,7 @@ const PasswordVisibilityToggle: React.FC<PasswordVisibilityToggleProps> = ({
   return (
     <InputAdornment position="end">
       <IconButton
+        type="button"
         edge="end"
         onMouseDown={(e) => e.preventDefault()}
         onClick={handleClick}

@@ -21,9 +21,9 @@ beforeEach(() => {
   )
 })
 
-test('renders the button with the given label', () => {
-  const button = screen.getByRole('button', { name: /Test Button/i })
-  expect(button).toBeInTheDocument()
+test('renders one named link', () => {
+  expect(screen.getByRole('link', { name: 'Test Button' })).toBeInTheDocument()
+  expect(screen.queryByRole('button')).not.toBeInTheDocument()
 })
 
 test('renders the icon', () => {

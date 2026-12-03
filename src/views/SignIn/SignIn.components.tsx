@@ -21,9 +21,9 @@ export const RightWrapper = styled(Box, {
 })<BoxProps>(({ theme, hidden }) => ({
   width: '100%',
   marginLeft: 'auto',
-  marginRight: theme.spacing(16),
   [theme.breakpoints.up('md')]: {
     maxWidth: `min(450px, 40vw)`,
+    marginRight: theme.spacing(16),
   },
   [theme.breakpoints.up('lg')]: {
     maxWidth: 500,
@@ -32,6 +32,8 @@ export const RightWrapper = styled(Box, {
 }))
 
 export const BoxWrapper = styled(Box)<BoxProps>(({ theme }) => ({
+  display: 'flex',
+  boxSizing: 'border-box',
   [theme.breakpoints.down('sm')]: {
     padding: theme.spacing(4),
   },
@@ -47,12 +49,31 @@ export const CenteredFlexBox = styled(Box)<BoxProps>(({ theme }) => ({
 }))
 
 export const VerticalCenteredFlexBox = styled(Box)<BoxProps>(({ theme }) => ({
-  [theme.breakpoints.down('md')]: {
-    position: 'absolute',
-    top: '50%',
-    transform: 'translateY(-50%)',
-    margin: 'auto',
-    padding: theme.spacing(4),
+  width: '100%',
+  maxWidth: 420,
+  '& :is(.MuiTypography-body2, .MuiTypography-subtitle2, .MuiInputLabel-root, .MuiIconButton-root), & input::placeholder':
+    {
+      color: theme.palette.grey[700],
+      opacity: 1,
+    },
+  '& .MuiOutlinedInput-root:not(.Mui-disabled) .MuiOutlinedInput-notchedOutline':
+    {
+      borderColor: theme.palette.grey[600],
+    },
+  '& .MuiOutlinedInput-root:hover:not(.Mui-disabled) .MuiOutlinedInput-notchedOutline':
+    {
+      borderColor: theme.palette.grey[700],
+    },
+  '& .MuiOutlinedInput-root.Mui-focused:not(.Mui-disabled) .MuiOutlinedInput-notchedOutline':
+    {
+      borderColor: theme.palette.primary.main,
+    },
+  '& .MuiOutlinedInput-root.Mui-error:not(.Mui-disabled) .MuiOutlinedInput-notchedOutline':
+    {
+      borderColor: '#B42318',
+    },
+  '& :is(.MuiInputLabel-root, .MuiFormHelperText-root).Mui-error': {
+    color: '#B42318',
   },
 }))
 
@@ -73,6 +94,8 @@ export const SignInGraphic: React.FC = () => {
 
   return (
     <svg
+      aria-hidden="true"
+      focusable="false"
       width={47}
       fill="none"
       height={26}

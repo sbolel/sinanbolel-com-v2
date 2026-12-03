@@ -1,4 +1,5 @@
-import router from './router'
+import { matchRoutes, type RouteObject } from 'react-router'
+import { appRoutes } from './router'
 import authLoader from './authLoader'
 import { RouteIds, Routes } from './constants'
 import getJWT from '@/utils/getJWT'
@@ -13,14 +14,14 @@ describe('router configuration', () => {
   })
 
   test('includes expected paths', () => {
-    const collectPaths = (routes: any[]): string[] =>
+    const collectPaths = (routes: RouteObject[]): string[] =>
       routes.reduce((acc: string[], route) => {
         if (route.path) acc.push(route.path)
         if (route.children) acc.push(...collectPaths(route.children))
         return acc
       }, [])
 
-    const paths = collectPaths(router.routes)
+    const paths = collectPaths(appRoutes)
     expect(paths).toEqual(
       expect.arrayContaining([
         Routes.ROOT,
@@ -31,8 +32,9 @@ describe('router configuration', () => {
         Routes.NOT_FOUND,
       ])
     )
-    const rootRoute = router.routes.find((r) => r.id === RouteIds.ROOT)
-    expect(rootRoute).toBeTruthy()
+    expect(matchRoutes(appRoutes, Routes.DASHBOARD)?.at(-1)?.route.id).toBe(
+      RouteIds.DASHBOARD
+    )
   })
 
   test('authLoader resolves typed auth data for protected routes', async () => {

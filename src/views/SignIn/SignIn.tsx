@@ -10,8 +10,6 @@ import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import InputFormControl from '@/components/forms/InputFormControl'
-import CircularProgress from '@mui/material/CircularProgress'
-import Backdrop from '@mui/material/Backdrop'
 import PasswordVisibilityToggle from '@/components/PasswordVisibilityToggle'
 import SubmitButton from '@/components/forms/SubmitButton'
 import BlankLayout from '@/layouts/BlankLayout'
@@ -31,31 +29,9 @@ import {
   SIGN_IN_CTA_IDP,
   SIGN_IN_DIRECTIONS,
   SIGN_IN_EMAIL_PLACEHOLDER,
-  SIGN_IN_GREETING,
 } from '@/locales/en'
 import CONFIG from '@/utils/config'
-
-// Extract LoadingIcon into a separate memoized component
-const LoadingIcon = memo(function LoadingIcon() {
-  const { loading = false } = useSignIn()
-  const { breakpoints } = useTheme()
-  const hidden = useMediaQuery(breakpoints.down('md'))
-
-  if (!loading) return null
-
-  return (
-    <Backdrop
-      open={loading}
-      style={{ marginTop: 0 }}
-      sx={{
-        borderRadius: hidden ? 2 : 0,
-        position: 'absolute',
-      }}
-    >
-      <CircularProgress data-testid="linear-indeterminate" />
-    </Backdrop>
-  )
-})
+import { usePageEntry } from '@/router/usePageEntry'
 
 // Extract PasswordToggle into a proper memoized component
 const PasswordToggle = memo(function PasswordToggle({
@@ -78,27 +54,52 @@ const SignInForm = memo(function SignInForm() {
   const {
     control,
     loading,
+    errorMessage,
+    formState,
     handleFederatedSignIn,
     handleSubmit,
     showPassword,
     setShowPassword,
   } = useSignIn()
 
-  // Memoize the form content
-  const formContent = useMemo(
-    () => (
-      <>
+  const helperProps = {
+    'aria-live': formState.isSubmitting ? 'off' : 'polite',
+  } as const
+
+  return (
+    <>
+      <Box role="status">{loading ? 'Signing in…' : ''}</Box>
+      <Box role="alert">{errorMessage}</Box>
+      <Stack
+        component="form"
+        id="login-form"
+        aria-labelledby="sign-in-heading"
+        aria-describedby="sign-in-instructions"
+        aria-busy={loading}
+        noValidate
+        onSubmit={(event) => {
+          if (loading) event.preventDefault()
+          else void handleSubmit(event)
+        }}
+        spacing={3}
+      >
         <InputFormControl<TFieldValues, TContext>
           control={control}
           name="email"
+          FormControlProps={{ required: true }}
+          FormHelperTextProps={helperProps}
           InputProps={{
             autoComplete: 'username',
             placeholder: SIGN_IN_EMAIL_PLACEHOLDER,
+            slotProps: { input: { inputMode: 'email' } },
           }}
         />
         <InputFormControl<TFieldValues, TContext>
           control={control}
           name="password"
+          FormControlProps={{ required: true }}
+          helperText="Use at least 8 characters."
+          FormHelperTextProps={helperProps}
           InputProps={{
             autoComplete: 'current-password',
             endAdornment: (
@@ -110,41 +111,27 @@ const SignInForm = memo(function SignInForm() {
             type: showPassword ? 'text' : 'password',
           }}
         />
-        <SubmitButton disabled={loading} fullWidth name="login" role="button">
+        <SubmitButton aria-disabled={loading} fullWidth name="login">
           {SIGN_IN_CTA}
         </SubmitButton>
-        <LoadingIcon />
         {CONFIG.IDP_ENABLED && (
           <>
-            <Typography align="center" variant="subtitle2">
+            <Typography align="center" component="p" variant="subtitle2">
               or...
             </Typography>
             <Button
               fullWidth
-              onClick={handleFederatedSignIn}
-              role="button"
+              type="button"
+              aria-disabled={loading}
+              onClick={() => void handleFederatedSignIn()}
               variant="outlined"
             >
               {SIGN_IN_CTA_IDP}
             </Button>
           </>
         )}
-      </>
-    ),
-    [control, loading, handleFederatedSignIn, showPassword, setShowPassword]
-  )
-
-  return (
-    <Stack
-      component="form"
-      id="login-form"
-      role="form"
-      autoComplete="off"
-      onSubmit={handleSubmit}
-      spacing={3}
-    >
-      {formContent}
-    </Stack>
+      </Stack>
+    </>
   )
 })
 
@@ -153,6 +140,7 @@ const SignInForm = memo(function SignInForm() {
  * @returns {React.JSX.Element} component that renders the the sign in form.
  */
 const SignIn = (): React.JSX.Element => {
+  const heading = usePageEntry('Sign in')
   const { breakpoints } = useTheme()
   const hidden = useMediaQuery(breakpoints.down('md'))
 
@@ -170,6 +158,7 @@ const SignIn = (): React.JSX.Element => {
       >
         <SignInGraphic />
         <Typography
+          component="span"
           variant="h6"
           sx={{
             fontSize: '1.5rem !important',
@@ -187,7 +176,7 @@ const SignIn = (): React.JSX.Element => {
     <BoxWrapper
       id="box-wrapper"
       sx={{
-        height: '100%',
+        minHeight: '100dvh',
         position: 'relative',
       }}
     >
@@ -201,15 +190,26 @@ const SignIn = (): React.JSX.Element => {
           sx={{
             backgroundColor: 'background.paper',
             flexFlow: 'column',
-            height: '100%',
+            boxSizing: 'border-box',
+            minHeight: '100%',
             p: 7,
           }}
         >
           {LogoComponent}
           <VerticalCenteredFlexBox>
             <Box sx={{ mb: 6 }}>
-              <Typography variant="h5">{`${SIGN_IN_GREETING} 👋🏻`}</Typography>
-              <Typography variant="body2">{SIGN_IN_DIRECTIONS}</Typography>
+              <Typography
+                component="h1"
+                variant="h5"
+                ref={heading}
+                tabIndex={-1}
+                id="sign-in-heading"
+              >
+                Sign in
+              </Typography>
+              <Typography variant="body2" id="sign-in-instructions">
+                {SIGN_IN_DIRECTIONS}
+              </Typography>
             </Box>
             <SignInForm />
           </VerticalCenteredFlexBox>
