@@ -5,7 +5,13 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "vite-csp-plugin.ts", "vite-sass-plugin.ts"]
+  "include": [
+    "vite.config.ts",
+    "vite-csp-plugin.ts",
+    "vite-sass-plugin.ts",
+    "firebase.json"
+  ]
 }

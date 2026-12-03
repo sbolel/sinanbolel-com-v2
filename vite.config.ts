@@ -2,10 +2,18 @@ import { defineConfig, type PluginOption } from 'vite'
 import react from '@vitejs/plugin-react-swc'
 import EnvironmentPlugin from 'vite-plugin-environment'
 import { visualizer } from 'rollup-plugin-visualizer'
+import firebaseConfig from './firebase.json' with { type: 'json' }
 // Import our custom Sass plugin (TypeScript version)
 import sassPlugin from './vite-sass-plugin'
 // Import our custom CSP plugin
 import cspPlugin from './vite-csp-plugin'
+
+const previewHeaders = Object.fromEntries(
+  firebaseConfig.hosting.headers
+    .flatMap(({ headers }) => headers)
+    .filter(({ key }) => key === 'Content-Security-Policy-Report-Only')
+    .map(({ key, value }) => [key, value])
+)
 
 const envDefaults = {
   VITE_APP_TITLE: '',
@@ -65,6 +73,9 @@ export default defineConfig({
     watch: {
       ignored: ['**/coverage/**'],
     },
+  },
+  preview: {
+    headers: previewHeaders,
   },
   appType: 'spa',
 })

@@ -1,6 +1,32 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function hasExactFields(data, fields) {
+      return data.keys().hasAll(fields) && data.keys().hasOnly(fields);
+    }
+
+    // New chats store their Firebase owner and a server-assigned timestamp.
+    function isValidChat(data) {
+      return hasExactFields(data, ['userId', 'createdAt'])
+        && data.userId == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    // Match the whitespace removed by JavaScript trim() in the chat composer.
+    function isValidMessage(data) {
+      return hasExactFields(data, ['body', 'from', 'createdAt'])
+        && data.from == request.auth.uid
+        && data.createdAt == request.time
+        && data.body is string
+        && data.body.toUtf8().size() <= 4096
+        && data.body.matches('(?s).*[^\\s\\p{Z}\\x{000B}\\x{FEFF}].*');
+    }
+
+    function ownsChat(chatId) {
+      return request.auth != null
+        && get(/databases/$(database)/documents/chats/$(chatId)).data.userId == request.auth.uid;
+    }
+
     // Allow authenticated users to read and write only to their own session document
     match /sessions/{userId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
@@ -8,22 +34,15 @@ service cloud.firestore {
 
     // Allow authenticated users to create and read only their own chat documents
     match /chats/{chatId} {
-      allow create: if request.auth != null && request.auth.uid == request.resource.data.userId;
+      allow create: if request.auth != null && isValidChat(request.resource.data);
       allow read: if request.auth != null && resource.data.userId == request.auth.uid;
       // Preserve chat history after creation.
       allow update, delete: if false;
 
       // Messages subcollection
       match /messages/{messageId} {
-        allow create: if request.auth != null
-          && get(/databases/$(database)/documents/chats/$(chatId)).data.userId == request.auth.uid
-          && request.resource.data.from == request.auth.uid
-          && request.resource.data.keys().hasAll(['body', 'from', 'createdAt'])
-          && request.resource.data.keys().hasOnly(['body', 'from', 'createdAt'])
-          && request.resource.data.body is string
-          && request.resource.data.body.size() > 0
-          && request.resource.data.createdAt is timestamp;
-        allow read: if request.auth != null && get(/databases/$(database)/documents/chats/$(chatId)).data.userId == request.auth.uid;
+        allow create: if ownsChat(chatId) && isValidMessage(request.resource.data);
+        allow read: if ownsChat(chatId);
         // Keep messages immutable for the audit trail.
         allow update, delete: if false;
       }
