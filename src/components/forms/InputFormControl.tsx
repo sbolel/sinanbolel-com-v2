@@ -11,6 +11,7 @@ type InputFormControlProps<TFieldValues extends FieldValues, TContext> = {
   control: Control<TFieldValues, TContext>
   name: Path<TFieldValues>
   label?: string
+  helperText?: string
   FormControlProps?: FormControlProps
   FormHelperTextProps?: FormHelperTextProps
   InputLabelProps?: InputLabelProps
@@ -21,6 +22,7 @@ const InputFormControl = <TFieldValues extends FieldValues, TContext>({
   control,
   name,
   label = toTitleCase(name),
+  helperText,
   FormControlProps,
   FormHelperTextProps,
   InputLabelProps,
@@ -36,7 +38,7 @@ const InputFormControl = <TFieldValues extends FieldValues, TContext>({
         control={control}
         name={name}
         render={({
-          field: { value, onBlur, onChange },
+          field: { name: inputName, value, onBlur, onChange, ref },
           fieldState: { error },
         }) => (
           <>
@@ -49,11 +51,15 @@ const InputFormControl = <TFieldValues extends FieldValues, TContext>({
               {label}
             </InputLabel>
             <OutlinedInput
-              aria-describedby={error && `${name}-error`}
+              aria-describedby={
+                error || helperText ? `${name}-help` : undefined
+              }
               id={`${name}-input`}
               {...InputProps}
               error={!!error}
               label={label}
+              name={inputName}
+              inputRef={ref}
               value={value}
               onBlur={onBlur}
               onChange={onChange}
@@ -67,11 +73,11 @@ const InputFormControl = <TFieldValues extends FieldValues, TContext>({
               }}
             />
             <FormHelperText
-              id={`${name}-error`}
+              id={`${name}-help`}
               {...FormHelperTextProps}
               error={!!error}
             >
-              {error?.message || ' '}
+              {error?.message || helperText || ' '}
             </FormHelperText>
           </>
         )}

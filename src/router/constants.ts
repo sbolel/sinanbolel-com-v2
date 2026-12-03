@@ -20,7 +20,7 @@ export enum Routes {
   ROOT = '/',
   HOME = `/${RouteIds.HOME}`,
   DASHBOARD = `/${RouteIds.PROTECTED}`,
-  AUTH = `/${RouteIds.AUTH}/*`,
+  AUTH = `/${RouteIds.AUTH}`,
   AUTH_LOGIN = `/${RouteIds.AUTH}/${RouteIds.LOGIN}`,
   AUTH_LOGOUT = `/${RouteIds.AUTH}/${RouteIds.LOGOUT}`,
   NOT_FOUND = `/${RouteIds.NOT_FOUND}`,

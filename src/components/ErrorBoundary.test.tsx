@@ -1,54 +1,47 @@
-import { render, screen } from '@testing-library/react'
-import { useNavigate, useRouteError, isRouteErrorResponse } from 'react-router'
+import { act, render, screen } from '@testing-library/react'
+import { MemoryRouter, useRouteError } from 'react-router'
 import ErrorBoundary from '@/components/ErrorBoundary'
-import { Routes } from '@/router/constants'
 
 jest.mock('react-router', () => ({
-  useNavigate: jest.fn(),
+  ...jest.requireActual('react-router'),
   useRouteError: jest.fn(),
-  isRouteErrorResponse: jest.fn(),
 }))
 
-// @ts-ignore
-const isRouteErrorResponseMock = isRouteErrorResponse as jest.Mock
-const useNavigateMock = useNavigate as jest.Mock
-const routeErrorMock = useRouteError as jest.Mock
-
-beforeEach(() => {
+test('offers session recovery without a timed redirect', () => {
   jest.useFakeTimers()
+  try {
+    jest.mocked(useRouteError).mockReturnValue({
+      status: 401,
+      statusText: 'Unauthorized',
+      data: '',
+      internal: false,
+    })
+
+    render(<ErrorBoundary />, { wrapper: MemoryRouter })
+    expect(
+      screen.getByRole('heading', { level: 1 })
+    ).toHaveAccessibleDescription(
+      'Your session has expired. Please login again.'
+    )
+    act(() => jest.advanceTimersByTime(5000))
+    expect(screen.getByRole('link', { name: 'Sign in again' })).toHaveAttribute(
+      'href',
+      '/auth/logout'
+    )
+  } finally {
+    jest.useRealTimers()
+  }
 })
 
-afterEach(() => {
-  jest.runOnlyPendingTimers()
-  jest.useRealTimers()
-  jest.clearAllMocks()
-})
-
-test('renders auth session error and navigate to logout after 5 seconds', () => {
-  const navigateMock = jest.fn().mockImplementation(() => ({}))
-  useNavigateMock.mockReturnValue(navigateMock)
-  isRouteErrorResponseMock.mockReturnValue(true)
-  routeErrorMock.mockReturnValue({
-    status: 401,
-    statusText: 'Unauthorized',
-    data: 'Unauthorized',
-  })
-
-  render(<ErrorBoundary />)
-
-  expect(
-    screen.getByText(/Your session has expired. Please login again./i)
-  ).toBeInTheDocument()
-
-  jest.advanceTimersByTime(5000)
-
-  expect(navigateMock).toHaveBeenCalledWith(Routes.AUTH_LOGOUT)
-})
-
-test('renders generic error message', () => {
-  routeErrorMock.mockReturnValue(new Error('Something went wrong'))
-  render(<ErrorBoundary />)
-  expect(
-    screen.getByText(/Something went wrong. Please try again./i)
-  ).toBeInTheDocument()
+test('provides a main landmark and recovery link for an unexpected error', () => {
+  jest.mocked(useRouteError).mockReturnValue(new Error('Fixture failure'))
+  render(<ErrorBoundary />, { wrapper: MemoryRouter })
+  expect(screen.getByRole('main')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1 })).toHaveAccessibleDescription(
+    'Something went wrong. Please try again.'
+  )
+  expect(screen.getByRole('link', { name: 'Back to home' })).toHaveAttribute(
+    'href',
+    '/'
+  )
 })
