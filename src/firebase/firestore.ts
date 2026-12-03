@@ -21,11 +21,9 @@ const requireChatUser = (expectedUid: string): void => {
   }
 }
 
-export const createSession = async (): Promise<void> => {
-  if (!auth?.currentUser) {
-    return
-  }
-  const sessionRef = doc(db, 'sessions', auth.currentUser.uid)
+export const createSession = async (expectedUid: string): Promise<void> => {
+  requireChatUser(expectedUid)
+  const sessionRef = doc(db, 'sessions', expectedUid)
   await setDoc(
     sessionRef,
     {

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react'
+import React, { useState, type MouseEventHandler } from 'react'
 import Box from '@mui/material/Box'
 import Container from '@mui/material/Container'
 import Dialog from '@mui/material/Dialog'
@@ -11,20 +11,11 @@ import styles from '@/views/Home/Home.module.scss'
 
 const Home: React.FC = () => {
   const [chatOpen, setChatOpen] = useState(false)
-  const chatButtonRef = useRef<HTMLButtonElement>(null)
-
-  const toggleChat = () => {
-    setChatOpen(!chatOpen)
+  const toggleChat: MouseEventHandler<HTMLButtonElement> = (event) => {
+    if (!chatOpen) event.currentTarget.focus()
+    setChatOpen((open) => !open)
   }
-
-  // Focus management when chat closes
-  useEffect(() => {
-    if (!chatOpen && chatButtonRef.current) {
-      setTimeout(() => {
-        chatButtonRef.current?.focus()
-      }, 100)
-    }
-  }, [chatOpen])
+  const closeChat = () => setChatOpen(false)
 
   return (
     <Container
@@ -122,7 +113,6 @@ const Home: React.FC = () => {
         </Box>
       </Box>
       <Fab
-        ref={chatButtonRef}
         id="chat-button"
         aria-label={chatOpen ? 'close chat' : 'open chat'}
         aria-expanded={chatOpen}
@@ -140,7 +130,7 @@ const Home: React.FC = () => {
       </Fab>
       <Dialog
         open={chatOpen}
-        onClose={toggleChat}
+        onClose={closeChat}
         aria-labelledby="chat-dialog-title"
         aria-describedby="chat-dialog-description"
         id="chat-dialog"
@@ -162,7 +152,7 @@ const Home: React.FC = () => {
           },
         }}
       >
-        <Chat onClose={toggleChat} />
+        <Chat onClose={closeChat} />
       </Dialog>
     </Container>
   )

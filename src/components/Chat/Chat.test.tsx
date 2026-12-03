@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useCallback, useReducer } from 'react'
+import type { User } from 'firebase/auth'
 import Chat from './Chat'
 import {
   ChatContext,
   chatReducer,
+  type ChatAction,
   type ChatContextProps,
   type ChatState,
 } from '@/contexts/ChatContext'
@@ -21,11 +23,13 @@ const mockAdd = addMessageToChat as jest.Mock
 const state: ChatState = { messages: [], chatId: null, showCaption: false }
 const readyRead = { status: 'ready' as const, error: null, retry: jest.fn() }
 const connected: ChatContextProps['auth'] = {
-  user: { uid: 'owner' } as any,
+  user: { uid: 'owner' } as User,
   status: 'ready',
   error: null,
+  startChat: jest.fn(),
   retry: jest.fn(),
 }
+const closeChat = jest.fn()
 let dispatchSpy: jest.Mock
 let log: jest.SpyInstance
 
@@ -37,7 +41,7 @@ function Harness({
   show?: boolean
 }) {
   const [chatState, reduce] = useReducer(chatReducer, overrides.state ?? state)
-  const dispatch = useCallback((action: any) => {
+  const dispatch = useCallback((action: ChatAction) => {
     dispatchSpy(action)
     reduce(action)
   }, [])
@@ -53,7 +57,7 @@ function Harness({
       }}
     >
       <output data-testid="chat-id">{chatState.chatId}</output>
-      {show && <Chat />}
+      {show && <Chat onClose={closeChat} />}
     </ChatContext.Provider>
   )
 }
@@ -190,12 +194,23 @@ test('persists sanitized text with Unicode intact', async () => {
   )
 })
 
+test('hides the composer while checking for a Firebase identity', () => {
+  render(
+    <Harness
+      overrides={{
+        auth: { ...connected, user: null, status: 'initializing' },
+      }}
+    />
+  )
+
+  expect(screen.getByText('Checking for an existing chat...')).toHaveAttribute(
+    'role',
+    'status'
+  )
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+})
+
 test.each([
-  [
-    'authentication',
-    { auth: { ...connected, user: null, status: 'initializing' as const } },
-    'Connecting to chat...',
-  ],
   [
     'history',
     { history: { ...readyRead, status: 'loading' as const } },
@@ -220,23 +235,13 @@ test.each([
 )
 
 test.each([
-  ['auth', 'Could not connect to chat. Please try again.'],
   ['history', 'Could not load your conversation. Please try again.'],
   ['messageStatus', 'Could not load messages. Please try again.'],
 ] as const)(
   'shows %s errors and retries reads without resending',
   async (key, message) => {
     const retry = jest.fn()
-    const value =
-      key === 'auth'
-        ? {
-            ...connected,
-            user: null,
-            status: 'error' as const,
-            error: 'unknown',
-            retry,
-          }
-        : { status: 'error' as const, error: 'unknown', retry }
+    const value = { status: 'error' as const, error: 'unknown', retry }
     render(<Harness overrides={{ [key]: value }} />)
     await userEvent.type(screen.getByRole('textbox'), 'Preserved')
     expect(screen.getByText(message)).toBeInTheDocument()
@@ -260,7 +265,7 @@ test('a late completion cannot clear a draft after identity changes', async () =
   await waitFor(() => expect(mockAdd).toHaveBeenCalled())
   view.rerender(
     <Harness
-      overrides={{ auth: { ...connected, user: { uid: 'new-owner' } as any } }}
+      overrides={{ auth: { ...connected, user: { uid: 'new-owner' } as User } }}
     />
   )
   expect(screen.getByRole('textbox')).toBeEnabled()

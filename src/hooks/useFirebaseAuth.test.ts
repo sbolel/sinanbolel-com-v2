@@ -1,90 +1,171 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
+import type { User } from 'firebase/auth'
 import useFirebaseAuth from './useFirebaseAuth'
 import { auth } from '@/firebase'
-import { ensureFirebaseUser } from '@/firebase/auth'
+import { startAnonymousChat } from '@/firebase/auth'
 
-jest.mock('@/firebase/auth', () => ({ ensureFirebaseUser: jest.fn() }))
-const mockEnsure = ensureFirebaseUser as jest.Mock
-const user = { uid: 'visitor' } as any
-let notify: (user: any) => void
+jest.mock('@/firebase/auth', () => ({ startAnonymousChat: jest.fn() }))
+
+const connect = jest.mocked(startAnonymousChat)
+const visitor = { uid: 'visitor' } as User
+const returningVisitor = { uid: 'returning-visitor' } as User
+const networkError = { code: 'auth/network-request-failed' }
+let notify: (user: User | null) => void
+let failRestoration: (error: Error) => void
 let unsubscribe: jest.Mock
+let logError: jest.SpyInstance
+
+function observeUser(user: User | null) {
+  Object.assign(auth, { currentUser: user })
+  notify(user)
+}
 
 beforeEach(() => {
-  ;(auth as any).currentUser = user
+  logError = jest.spyOn(console, 'error').mockImplementation(() => {})
+  Object.assign(auth, { currentUser: null })
   unsubscribe = jest.fn()
-  ;(auth.onAuthStateChanged as jest.Mock).mockImplementation((callback) => {
-    notify = callback
-    return unsubscribe
+  jest
+    .mocked(auth.onAuthStateChanged)
+    .mockImplementation((callback, onError) => {
+      if (typeof callback !== 'function')
+        throw new Error('Expected a user callback')
+      notify = callback
+      failRestoration = (error) => onError?.(error)
+      return unsubscribe
+    })
+  connect.mockImplementation(async () => {
+    observeUser(visitor)
+    return visitor
   })
-  mockEnsure.mockResolvedValue(user)
 })
 
-test('reports readiness and cleans up its auth observer', async () => {
+afterEach(() => logError.mockRestore())
+
+test('waits for restored auth and requests consent when Firebase has no user', () => {
   const { result, unmount } = renderHook(() => useFirebaseAuth())
-  await waitFor(() => expect(result.current.status).toBe('ready'))
-  expect(result.current.user).toBe(user)
-  unmount()
-  expect(unsubscribe).toHaveBeenCalled()
-})
 
-test('keeps initialization pending until delayed authentication completes', async () => {
-  ;(auth as any).currentUser = null
-  let resolve!: (user: any) => void
-  mockEnsure.mockReturnValue(
-    new Promise((done) => {
-      resolve = done
-    })
-  )
-  const { result } = renderHook(() => useFirebaseAuth())
   expect(result.current.status).toBe('initializing')
-  await act(async () => {
-    ;(auth as any).currentUser = user
-    resolve(user)
-  })
-  expect(result.current.status).toBe('ready')
-})
-
-test('reports sign-in failure and supports an explicit retry', async () => {
-  const log = jest.spyOn(console, 'error').mockImplementation(() => {})
-  ;(auth as any).currentUser = null
-  mockEnsure.mockRejectedValueOnce({ code: 'auth/network-request-failed' })
-  const { result } = renderHook(() => useFirebaseAuth())
-  await waitFor(() => expect(result.current.status).toBe('error'))
-  ;(auth as any).currentUser = user
-  act(() => result.current.retry())
-  await waitFor(() => expect(result.current.status).toBe('ready'))
-  expect(result.current.error).toBeNull()
-  log.mockRestore()
-})
-
-test('an obsolete initialization cannot replace a newer auth identity', async () => {
-  let resolve!: (user: any) => void
-  mockEnsure.mockReturnValue(
-    new Promise((done) => {
-      resolve = done
-    })
-  )
-  const { result } = renderHook(() => useFirebaseAuth())
-  const newer = { uid: 'newer' }
-  act(() => {
-    ;(auth as any).currentUser = newer
-    notify(newer)
-  })
-  await act(async () => resolve(user))
-  expect(result.current.user).toBe(newer)
-})
-
-test('ignores a late initialization failure after unmount', async () => {
-  const log = jest.spyOn(console, 'error').mockImplementation(() => {})
-  let reject!: (error: unknown) => void
-  mockEnsure.mockReturnValue(
-    new Promise((_resolve, fail) => {
-      reject = fail
-    })
-  )
-  const { unmount } = renderHook(() => useFirebaseAuth())
+  expect(connect).not.toHaveBeenCalled()
+  act(() => observeUser(null))
+  expect(result.current.status).toBe('consent-required')
+  expect(connect).not.toHaveBeenCalled()
   unmount()
-  await act(async () => reject({ code: 'auth/network-request-failed' }))
-  expect(log).not.toHaveBeenCalled()
-  log.mockRestore()
+  expect(unsubscribe).toHaveBeenCalledTimes(1)
+})
+
+test('restores the saved user passively and asks for consent again if that user signs out', () => {
+  const { result } = renderHook(() => useFirebaseAuth())
+
+  act(() => observeUser(returningVisitor))
+  expect(result.current).toMatchObject({
+    status: 'ready',
+    user: returningVisitor,
+  })
+  act(() => observeUser(null))
+  expect(result.current).toMatchObject({
+    status: 'consent-required',
+    user: null,
+  })
+  act(() => result.current.retry())
+  expect(connect).not.toHaveBeenCalled()
+})
+
+test('retry after a failed Firebase restore stays passive until consent', () => {
+  const { result } = renderHook(() => useFirebaseAuth())
+
+  act(() => failRestoration(new Error('Could not restore authentication')))
+  expect(result.current.status).toBe('restore-error')
+  act(() => result.current.retry())
+  expect(result.current.status).toBe('initializing')
+  expect(auth.onAuthStateChanged).toHaveBeenCalledTimes(2)
+  act(() => observeUser(null))
+  expect(result.current.status).toBe('consent-required')
+  expect(connect).not.toHaveBeenCalled()
+})
+
+test('keeps an approved attempt pending until Firebase signs in', async () => {
+  const signup = Promise.withResolvers<User>()
+  connect.mockReturnValue(signup.promise)
+  const { result } = renderHook(() => useFirebaseAuth())
+  act(() => observeUser(null))
+
+  act(() => result.current.startChat())
+  expect(result.current.status).toBe('connecting')
+  act(() => observeUser(null))
+  expect(result.current.status).toBe('connecting')
+  await act(async () => {
+    observeUser(visitor)
+    signup.resolve(visitor)
+  })
+  expect(result.current).toMatchObject({ status: 'ready', user: visitor })
+  expect(connect).toHaveBeenCalledTimes(1)
+})
+
+test('retries only an approved attempt that failed', async () => {
+  connect.mockRejectedValueOnce(networkError)
+  const { result } = renderHook(() => useFirebaseAuth())
+  act(() => result.current.retry())
+  act(() => observeUser(null))
+  act(() => result.current.retry())
+  expect(connect).not.toHaveBeenCalled()
+
+  await act(async () => result.current.startChat())
+  expect(result.current).toMatchObject({
+    status: 'error',
+    error: networkError.code,
+  })
+  act(() => observeUser(null))
+  expect(result.current.status).toBe('error')
+  expect(connect).toHaveBeenCalledTimes(1)
+
+  await act(async () => result.current.retry())
+  expect(result.current).toMatchObject({
+    status: 'ready',
+    user: visitor,
+    error: null,
+  })
+  expect(connect).toHaveBeenCalledTimes(2)
+})
+
+test('reuses a Firebase user that appeared before the retry', async () => {
+  connect.mockRejectedValueOnce(networkError)
+  const { result } = renderHook(() => useFirebaseAuth())
+  act(() => observeUser(null))
+  await act(async () => result.current.startChat())
+
+  Object.assign(auth, { currentUser: returningVisitor })
+  await act(async () => result.current.retry())
+  expect(result.current).toMatchObject({
+    status: 'ready',
+    user: returningVisitor,
+  })
+  expect(connect).toHaveBeenCalledTimes(1)
+})
+
+test('ignores an obsolete attempt failure after the Firebase user changes', async () => {
+  const signup = Promise.withResolvers<User>()
+  connect.mockReturnValue(signup.promise)
+  const { result } = renderHook(() => useFirebaseAuth())
+  act(() => observeUser(null))
+  act(() => result.current.startChat())
+  act(() => observeUser(returningVisitor))
+
+  await act(async () => signup.reject(networkError))
+  expect(result.current).toMatchObject({
+    status: 'ready',
+    user: returningVisitor,
+  })
+  expect(logError).not.toHaveBeenCalled()
+})
+
+test('ignores a late attempt failure after unmount', async () => {
+  const signup = Promise.withResolvers<User>()
+  connect.mockReturnValue(signup.promise)
+  const { result, unmount } = renderHook(() => useFirebaseAuth())
+  act(() => observeUser(null))
+  act(() => result.current.startChat())
+
+  unmount()
+  await act(async () => signup.reject(networkError))
+  expect(logError).not.toHaveBeenCalled()
 })

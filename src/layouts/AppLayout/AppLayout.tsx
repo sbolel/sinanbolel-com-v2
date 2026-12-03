@@ -2,7 +2,7 @@
  * The layout for rendering the authenticated user's layout.
  * @module layouts/AppLayout/AppLayout
  */
-import { useCallback, useState, Suspense, useRef, useEffect } from 'react'
+import { useCallback, useState, Suspense, type MouseEventHandler } from 'react'
 import { Outlet, useLoaderData } from 'react-router'
 import CssBaseline from '@mui/material/CssBaseline'
 import Box from '@mui/material/Box'
@@ -42,7 +42,6 @@ const AppLayout: React.FC = (): React.JSX.Element => {
 
   const [chatClicked, setChatClicked] = useState(false)
 
-  const chatButtonRef = useRef<HTMLButtonElement>(null)
   const toggleDrawer = useCallback(() => {
     setDrawerOpen(!drawerOpen)
     // Focus management - return focus to toggle button or main content
@@ -67,19 +66,12 @@ const AppLayout: React.FC = (): React.JSX.Element => {
     }, 100)
   }, [drawerOpen])
 
-  const toggleChat = useCallback(() => {
+  const toggleChat: MouseEventHandler<HTMLButtonElement> = (event) => {
+    if (!chatOpen) event.currentTarget.focus()
     setChatClicked(true)
-    setChatOpen(!chatOpen)
-  }, [chatOpen])
-
-  // Focus management when chat closes
-  useEffect(() => {
-    if (!chatOpen && chatClicked && chatButtonRef.current) {
-      setTimeout(() => {
-        chatButtonRef.current?.focus()
-      }, 100)
-    }
-  }, [chatOpen, chatClicked])
+    setChatOpen((open) => !open)
+  }
+  const closeChat = () => setChatOpen(false)
 
   return (
     <>
@@ -204,7 +196,6 @@ const AppLayout: React.FC = (): React.JSX.Element => {
           placement="left"
         >
           <Fab
-            ref={chatButtonRef}
             color="primary"
             aria-label={chatOpen ? 'close chat' : 'open chat'}
             aria-expanded={chatOpen}
@@ -221,7 +212,7 @@ const AppLayout: React.FC = (): React.JSX.Element => {
         </Tooltip>
         <Dialog
           open={chatOpen}
-          onClose={toggleChat}
+          onClose={closeChat}
           aria-labelledby="chat-dialog-title"
           aria-describedby="chat-dialog-description"
           maxWidth="sm"
@@ -230,7 +221,7 @@ const AppLayout: React.FC = (): React.JSX.Element => {
         >
           <DialogContent>
             <Suspense fallback={<CircularProgress />}>
-              <Chat />
+              <Chat onClose={closeChat} />
             </Suspense>
           </DialogContent>
         </Dialog>
