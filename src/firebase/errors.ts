@@ -1,3 +1,6 @@
+export const CHAT_SIGNUP_LOCKS_UNAVAILABLE = 'chat/signup-unavailable'
+export const CHAT_SIGNUP_STORAGE_UNAVAILABLE = 'chat/signup-storage-unavailable'
+
 export const firebaseErrorCode = (error: unknown): string => {
   if (typeof error === 'object' && error !== null && 'code' in error) {
     const code = error.code

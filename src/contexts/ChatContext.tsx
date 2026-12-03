@@ -72,7 +72,13 @@ const idleRead: ChatLoadResult = {
 export const ChatContext = createContext<ChatContextProps>({
   state: initialState,
   dispatch: () => null,
-  auth: { user: null, status: 'initializing', error: null, retry: () => {} },
+  auth: {
+    user: null,
+    status: 'initializing',
+    error: null,
+    startChat: () => {},
+    retry: () => {},
+  },
   history: idleRead,
   messageStatus: idleRead,
 })

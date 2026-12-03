@@ -27,6 +27,18 @@ import { auth } from '@/firebase'
 // Tests mounting the app shell must not sign in to a real Firebase project.
 // Auth-specific tests override these defaults with their own resolved states.
 beforeEach(() => {
+  localStorage.removeItem('chat-firebase-signup')
+  let pendingLock: Promise<unknown> = Promise.resolve()
+  Object.defineProperty(navigator, 'locks', {
+    configurable: true,
+    value: {
+      request(_name: string, callback: () => Promise<unknown>) {
+        const next = pendingLock.then(callback)
+        pendingLock = next.catch(() => {})
+        return next
+      },
+    },
+  })
   ;(auth.authStateReady as jest.Mock | undefined)?.mockImplementation(
     () => new Promise<void>(() => {})
   )

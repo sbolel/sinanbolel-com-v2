@@ -3,15 +3,15 @@ import {
   collection,
   doc,
   getDocs,
-  limit,
-  orderBy,
-  query,
   serverTimestamp,
   setDoc,
-  where,
 } from 'firebase/firestore'
 import type { Chat } from '@/types/chat'
 import { db, auth } from '@/firebase'
+import {
+  findOrCreateConversation,
+  latestChatQuery,
+} from '@/firebase/chatConversation'
 
 const requireChatUser = (expectedUid: string): void => {
   if (!expectedUid || auth.currentUser?.uid !== expectedUid) {
@@ -21,11 +21,9 @@ const requireChatUser = (expectedUid: string): void => {
   }
 }
 
-export const createSession = async (): Promise<void> => {
-  if (!auth?.currentUser) {
-    return
-  }
-  const sessionRef = doc(db, 'sessions', auth.currentUser.uid)
+export const createSession = async (expectedUid: string): Promise<void> => {
+  requireChatUser(expectedUid)
+  const sessionRef = doc(db, 'sessions', expectedUid)
   await setDoc(
     sessionRef,
     {
@@ -36,13 +34,22 @@ export const createSession = async (): Promise<void> => {
   )
 }
 
+const pendingChatCreations = new Map<string, Promise<string>>()
+
 export const createChat = async (expectedUid: string): Promise<string> => {
   requireChatUser(expectedUid)
-  const chatRef = await addDoc(collection(db, 'chats'), {
-    userId: expectedUid,
-    createdAt: serverTimestamp(),
-  })
-  return chatRef.id
+  const pending = pendingChatCreations.get(expectedUid)
+  if (pending) return pending
+
+  const creation = findOrCreateConversation(db, expectedUid, () =>
+    requireChatUser(expectedUid)
+  )
+  pendingChatCreations.set(expectedUid, creation)
+  try {
+    return await creation
+  } finally {
+    pendingChatCreations.delete(expectedUid)
+  }
 }
 
 export const addMessageToChat = async (
@@ -59,13 +66,12 @@ export const addMessageToChat = async (
 }
 
 export const getUserChats = async (userId: string): Promise<Chat[]> => {
-  const chatsQuery = query(
-    collection(db, 'chats'),
-    where('userId', '==', userId),
-    orderBy('createdAt', 'desc'),
-    limit(1)
-  )
-  const querySnapshot = await getDocs(chatsQuery)
+  const querySnapshot = await getDocs(latestChatQuery(db, userId))
+  if (querySnapshot.empty && querySnapshot.metadata.fromCache) {
+    throw Object.assign(new Error('Chat history could not be confirmed'), {
+      code: 'unavailable',
+    })
+  }
   return querySnapshot.docs.map((doc) => ({
     id: doc.id,
     ...(doc.data() as Omit<Chat, 'id'>),

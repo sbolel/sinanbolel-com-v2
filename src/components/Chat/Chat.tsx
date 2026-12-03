@@ -4,7 +4,6 @@ import React, {
   useCallback,
   useReducer,
   useMemo,
-  useEffect,
   useLayoutEffect,
 } from 'react'
 import { createChat, addMessageToChat } from '@/firebase/firestore'
@@ -22,10 +21,15 @@ import CloseIcon from '@mui/icons-material/Close'
 import { ChatContext } from '@/contexts/ChatContext'
 import MessageBubble from '@/components/Chat/MessageBubble'
 import useAutoScroll from '@/hooks/useAutoScroll'
-import { logFirebaseError } from '@/firebase/errors'
+import {
+  CHAT_SIGNUP_LOCKS_UNAVAILABLE,
+  CHAT_SIGNUP_STORAGE_UNAVAILABLE,
+  logFirebaseError,
+} from '@/firebase/errors'
 
 interface ChatProps {
-  onClose?: () => void
+  onClose: () => void
+  open: boolean
 }
 
 const headerStyles = {
@@ -92,6 +96,7 @@ const chatReducer = (
       return {
         ...state,
         ownerId: action.ownerId,
+        newMessage: '',
         error: null,
         pendingSend: null,
       }
@@ -112,10 +117,16 @@ const chatReducer = (
   }
 }
 
-const Chat: React.FC<ChatProps> = ({ onClose }) => {
+const Chat: React.FC<ChatProps> = ({ onClose, open }) => {
   const { state, dispatch, auth, history, messageStatus } =
     useContext(ChatContext)
   const ownerId = auth.status === 'ready' ? (auth.user?.uid ?? null) : null
+  const needsConsent = auth.status === 'consent-required'
+  const signupLocksUnavailable = auth.error === CHAT_SIGNUP_LOCKS_UNAVAILABLE
+  const signupStorageUnavailable =
+    auth.error === CHAT_SIGNUP_STORAGE_UNAVAILABLE
+  const needsReload =
+    auth.status === 'restore-error' || signupStorageUnavailable
   const submission = useRef<symbol | null>(null)
   const captionTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -133,7 +144,6 @@ const Chat: React.FC<ChatProps> = ({ onClose }) => {
   const messagesEndRef = useRef<HTMLDivElement>(
     null
   ) as React.RefObject<HTMLDivElement>
-  const textFieldRef = useRef<HTMLInputElement>(null)
   useAutoScroll(state.messages, messagesEndRef)
 
   const canSend =
@@ -155,12 +165,6 @@ const Chat: React.FC<ChatProps> = ({ onClose }) => {
       dispatch({ type: 'SHOW_CAPTION', payload: false })
     }
   }, [ownerId, dispatch, clearCaptionTimer])
-
-  // Focus management - focus text field when chat opens
-  useEffect(() => {
-    const timer = setTimeout(() => textFieldRef.current?.focus(), 100)
-    return () => clearTimeout(timer)
-  }, [])
 
   const isCurrentUser = useCallback(
     (userId: string) => userId === ownerId,
@@ -251,11 +255,29 @@ const Chat: React.FC<ChatProps> = ({ onClose }) => {
     ]
   )
 
+  const messageList = useMemo(
+    () => (
+      <List sx={{ overflow: 'auto' }}>
+        {state.messages.map((msg, index) => (
+          <MessageBubble
+            key={index}
+            message={msg}
+            isCurrentUser={isCurrentUser(msg.from)}
+          />
+        ))}
+        {state.showCaption && (
+          <Paper elevation={3} sx={captionStyles}>
+            <Typography variant="body2">Your message has been sent</Typography>
+          </Paper>
+        )}
+        <div ref={messagesEndRef} />
+      </List>
+    ),
+    [state.messages, state.showCaption, isCurrentUser]
+  )
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <Typography id="chat-dialog-description" sx={visuallyHiddenStyles}>
-        Send a message to Sinan using the chat input and send button.
-      </Typography>
       <Box sx={headerStyles}>
         <Typography
           id="chat-dialog-title"
@@ -269,48 +291,44 @@ const Chat: React.FC<ChatProps> = ({ onClose }) => {
         >
           Chat with Sinan
         </Typography>
-        {onClose && (
-          <IconButton
-            onClick={onClose}
-            color="inherit"
-            aria-label="close chat dialog"
-            size="small"
-            sx={{
-              position: 'absolute',
-              right: 8,
-              top: '50%',
-              transform: 'translateY(-50%)',
-            }}
-          >
-            <CloseIcon />
-          </IconButton>
-        )}
+        <IconButton
+          onClick={onClose}
+          color="inherit"
+          aria-label="close chat dialog"
+          size="small"
+          sx={{
+            position: 'absolute',
+            right: 8,
+            top: '50%',
+            transform: 'translateY(-50%)',
+          }}
+        >
+          <CloseIcon />
+        </IconButton>
       </Box>
-      <Box sx={messageListStyles}>
-        {useMemo(
-          () => (
-            <List sx={{ overflow: 'auto' }}>
-              {state.messages.map((msg, index) => (
-                <MessageBubble
-                  key={index}
-                  message={msg}
-                  isCurrentUser={isCurrentUser(msg.from)}
-                />
-              ))}
-              {state.showCaption && (
-                <Paper elevation={3} sx={captionStyles}>
-                  <Typography variant="body2">
-                    Your message has been sent
-                  </Typography>
-                </Paper>
-              )}
-              <div ref={messagesEndRef} />
-            </List>
-          ),
-          [state.messages, state.showCaption, isCurrentUser]
-        )}
-      </Box>
+      <Typography
+        id="chat-dialog-description"
+        sx={needsConsent ? { px: 2, pt: 2 } : visuallyHiddenStyles}
+      >
+        {needsConsent
+          ? 'Starting chat creates an anonymous Firebase identity. Messages you send are stored with that identity.'
+          : 'Send a message to Sinan using the chat input and send button.'}
+      </Typography>
+      {needsConsent && (
+        <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', p: 2 }}>
+          <Button onClick={onClose}>Not now</Button>
+          <Button variant="contained" onClick={auth.startChat}>
+            Start chat
+          </Button>
+        </Box>
+      )}
+      {ownerId !== null && <Box sx={messageListStyles}>{messageList}</Box>}
       {auth.status === 'initializing' && (
+        <Typography role="status" sx={{ px: 2 }}>
+          Checking for an existing chat...
+        </Typography>
+      )}
+      {auth.status === 'connecting' && (
         <Typography role="status" sx={{ px: 2 }}>
           Connecting to chat...
         </Typography>
@@ -325,16 +343,24 @@ const Chat: React.FC<ChatProps> = ({ onClose }) => {
           Loading messages...
         </Typography>
       )}
-      {auth.status === 'error' && (
+      {(auth.status === 'error' || auth.status === 'restore-error') && (
         <Alert
           severity="error"
           action={
-            <Button color="inherit" onClick={auth.retry}>
-              Retry
-            </Button>
+            !signupLocksUnavailable && (
+              <Button color="inherit" onClick={auth.retry}>
+                {needsReload ? 'Reload page' : 'Retry'}
+              </Button>
+            )
           }
         >
-          Could not connect to chat. Please try again.
+          {signupLocksUnavailable
+            ? 'Chat needs to coordinate sign-in across tabs. Open this site over HTTPS in an up-to-date browser with Web Locks enabled.'
+            : signupStorageUnavailable
+              ? 'Chat needs shared browser storage. Allow site storage for this site, then reload to start chat.'
+              : auth.status === 'restore-error'
+                ? 'Could not restore chat. Reload the page to try again.'
+                : 'Could not connect to chat. Please try again.'}
         </Alert>
       )}
       {history.status === 'error' && (
@@ -366,58 +392,60 @@ const Chat: React.FC<ChatProps> = ({ onClose }) => {
           {chatState.error}
         </Alert>
       )}
-      <form
-        onSubmit={handleSubmit}
-        aria-busy={isSending}
-        style={{ display: 'flex', padding: '16px' }}
-      >
-        <TextField
-          fullWidth
-          multiline
-          minRows={1}
-          maxRows={5}
-          value={chatState.newMessage}
-          disabled={isSending}
-          onChange={handleMessageChange}
-          placeholder="Type a message"
-          variant="outlined"
-          size="medium"
-          inputRef={textFieldRef}
-          slotProps={{
-            htmlInput: {
-              'aria-label': 'Message input',
-            },
-            input: {
-              sx: {
-                padding: '8px',
-                paddingRight: '48px',
+      {open && ownerId !== null && (
+        <form
+          onSubmit={handleSubmit}
+          aria-busy={isSending}
+          style={{ display: 'flex', padding: '16px' }}
+        >
+          <TextField
+            fullWidth
+            multiline
+            autoFocus
+            minRows={1}
+            maxRows={5}
+            value={chatState.newMessage}
+            disabled={isSending}
+            onChange={handleMessageChange}
+            placeholder="Type a message"
+            variant="outlined"
+            size="medium"
+            slotProps={{
+              htmlInput: {
+                'aria-label': 'Message input',
               },
-              endAdornment: (
-                <Box
-                  sx={{
-                    position: 'absolute',
-                    right: 12,
-                    bottom: -2,
-                  }}
-                >
-                  <IconButton
-                    type="submit"
-                    color="primary"
-                    aria-label="send message"
-                    edge="end"
-                    disabled={textInputIsEmpty || !canSend || isSending}
+              input: {
+                sx: {
+                  padding: '8px',
+                  paddingRight: '48px',
+                },
+                endAdornment: (
+                  <Box
                     sx={{
-                      transform: 'rotate(-90deg)',
+                      position: 'absolute',
+                      right: 12,
+                      bottom: -2,
                     }}
                   >
-                    <SendIcon />
-                  </IconButton>
-                </Box>
-              ),
-            },
-          }}
-        />
-      </form>
+                    <IconButton
+                      type="submit"
+                      color="primary"
+                      aria-label="send message"
+                      edge="end"
+                      disabled={textInputIsEmpty || !canSend || isSending}
+                      sx={{
+                        transform: 'rotate(-90deg)',
+                      }}
+                    >
+                      <SendIcon />
+                    </IconButton>
+                  </Box>
+                ),
+              },
+            }}
+          />
+        </form>
+      )}
     </Box>
   )
 }
