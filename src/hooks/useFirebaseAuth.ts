@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import type { User } from 'firebase/auth'
 import { auth } from '@/firebase'
 import { startAnonymousChat } from '@/firebase/auth'
+import { noteChatUser } from '@/firebase/chatSignup'
 import { firebaseErrorCode, logFirebaseError } from '@/firebase/errors'
 
 export interface FirebaseAuthState {
@@ -36,9 +37,10 @@ const consentRequired: FirebaseAuthState = {
 const observedAuth = (user: User | null): FirebaseAuthState =>
   user ? { user, status: 'ready', error: null } : consentRequired
 
-const useFirebaseAuth = (): FirebaseAuthResult => {
+const reloadChatPage = () => window.location.reload()
+
+const useFirebaseAuth = (reloadPage = reloadChatPage): FirebaseAuthResult => {
   const [state, setState] = useState(initializingAuth)
-  const [restoreAttempt, setRestoreAttempt] = useState(0)
   const subscription = useRef<{ pending: symbol | null } | null>(null)
 
   useEffect(() => {
@@ -56,6 +58,7 @@ const useFirebaseAuth = (): FirebaseAuthResult => {
 
         restored = true
         if (user) {
+          noteChatUser(user)
           observer.pending = null
           setState(observedAuth(user))
           return
@@ -81,7 +84,7 @@ const useFirebaseAuth = (): FirebaseAuthResult => {
       subscription.current = null
       unsubscribe()
     }
-  }, [restoreAttempt])
+  }, [])
 
   const connect = useCallback(() => {
     const observer = subscription.current
@@ -115,10 +118,11 @@ const useFirebaseAuth = (): FirebaseAuthResult => {
         }
 
         logFirebaseError('connect-chat', error)
+        const code = firebaseErrorCode(error)
         setState({
           user: null,
-          status: 'error',
-          error: firebaseErrorCode(error),
+          status: code === 'chat/auth-sync-timeout' ? 'restore-error' : 'error',
+          error: code,
         })
       }
     )
@@ -129,12 +133,11 @@ const useFirebaseAuth = (): FirebaseAuthResult => {
   }, [state.status, connect])
   const retry = useCallback(() => {
     if (state.status === 'restore-error') {
-      setState(initializingAuth)
-      setRestoreAttempt((attempt) => attempt + 1)
+      reloadPage()
     } else if (state.status === 'error') {
       connect()
     }
-  }, [state.status, connect])
+  }, [state.status, connect, reloadPage])
 
   return { ...state, startChat, retry }
 }

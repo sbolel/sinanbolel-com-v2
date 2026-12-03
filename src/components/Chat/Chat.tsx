@@ -25,6 +25,7 @@ import { logFirebaseError } from '@/firebase/errors'
 
 interface ChatProps {
   onClose: () => void
+  open: boolean
 }
 
 const headerStyles = {
@@ -91,6 +92,7 @@ const chatReducer = (
       return {
         ...state,
         ownerId: action.ownerId,
+        newMessage: '',
         error: null,
         pendingSend: null,
       }
@@ -111,7 +113,7 @@ const chatReducer = (
   }
 }
 
-const Chat: React.FC<ChatProps> = ({ onClose }) => {
+const Chat: React.FC<ChatProps> = ({ onClose, open }) => {
   const { state, dispatch, auth, history, messageStatus } =
     useContext(ChatContext)
   const ownerId = auth.status === 'ready' ? (auth.user?.uid ?? null) : null
@@ -337,11 +339,13 @@ const Chat: React.FC<ChatProps> = ({ onClose }) => {
           severity="error"
           action={
             <Button color="inherit" onClick={auth.retry}>
-              Retry
+              {auth.status === 'restore-error' ? 'Reload page' : 'Retry'}
             </Button>
           }
         >
-          Could not connect to chat. Please try again.
+          {auth.status === 'restore-error'
+            ? 'Could not restore chat. Reload the page to try again.'
+            : 'Could not connect to chat. Please try again.'}
         </Alert>
       )}
       {history.status === 'error' && (
@@ -373,7 +377,7 @@ const Chat: React.FC<ChatProps> = ({ onClose }) => {
           {chatState.error}
         </Alert>
       )}
-      {ownerId !== null && (
+      {open && ownerId !== null && (
         <form
           onSubmit={handleSubmit}
           aria-busy={isSending}

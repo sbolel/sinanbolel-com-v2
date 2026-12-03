@@ -2,6 +2,7 @@ import { initializeApp } from 'firebase/app'
 import { getAuth } from 'firebase/auth'
 import { getFirestore } from 'firebase/firestore'
 import { FIREBASE_CONFIG, FIRESTORE_DB } from '@/utils/config'
+import '@/firebase/chatSignup'
 
 // Constants
 export const FIREBASE_INDEX_ERROR_NAME = 'FirebaseError'

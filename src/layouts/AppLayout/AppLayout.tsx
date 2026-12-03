@@ -221,7 +221,7 @@ const AppLayout: React.FC = (): React.JSX.Element => {
         >
           <DialogContent>
             <Suspense fallback={<CircularProgress />}>
-              <Chat onClose={closeChat} />
+              <Chat onClose={closeChat} open={chatOpen} />
             </Suspense>
           </DialogContent>
         </Dialog>

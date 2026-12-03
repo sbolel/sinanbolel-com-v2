@@ -6,16 +6,14 @@ import {
 import { auth } from '@/firebase'
 import { createSession } from '@/firebase/firestore'
 import { logFirebaseError } from '@/firebase/errors'
+import { coordinateChatSignup } from '@/firebase/chatSignup'
 
 let pendingInitialization: Promise<User> | null = null
 
 export const startAnonymousChat = (): Promise<User> => {
   if (pendingInitialization) return pendingInitialization
 
-  const initialize = async (): Promise<User> => {
-    await auth.authStateReady()
-    if (auth.currentUser) return auth.currentUser
-
+  const initialization = coordinateChatSignup(auth, async () => {
     const credential = await signInAnonymously(auth)
     if (getAdditionalUserInfo(credential)?.isNewUser) {
       // Session bookkeeping is independent of chat readiness.
@@ -24,9 +22,7 @@ export const startAnonymousChat = (): Promise<User> => {
       })
     }
     return credential.user
-  }
-
-  const initialization = initialize()
+  })
   pendingInitialization = initialization
   const clearPending = () => {
     if (pendingInitialization === initialization) pendingInitialization = null

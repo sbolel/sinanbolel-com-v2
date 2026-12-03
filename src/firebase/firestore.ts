@@ -34,13 +34,23 @@ export const createSession = async (expectedUid: string): Promise<void> => {
   )
 }
 
+const pendingChatCreations = new Map<string, Promise<string>>()
+
 export const createChat = async (expectedUid: string): Promise<string> => {
   requireChatUser(expectedUid)
-  const chatRef = await addDoc(collection(db, 'chats'), {
+  const pending = pendingChatCreations.get(expectedUid)
+  if (pending) return pending
+
+  const creation = addDoc(collection(db, 'chats'), {
     userId: expectedUid,
     createdAt: serverTimestamp(),
-  })
-  return chatRef.id
+  }).then((chatRef) => chatRef.id)
+  pendingChatCreations.set(expectedUid, creation)
+  try {
+    return await creation
+  } finally {
+    pendingChatCreations.delete(expectedUid)
+  }
 }
 
 export const addMessageToChat = async (
@@ -64,6 +74,11 @@ export const getUserChats = async (userId: string): Promise<Chat[]> => {
     limit(1)
   )
   const querySnapshot = await getDocs(chatsQuery)
+  if (querySnapshot.empty && querySnapshot.metadata.fromCache) {
+    throw Object.assign(new Error('Chat history could not be confirmed'), {
+      code: 'unavailable',
+    })
+  }
   return querySnapshot.docs.map((doc) => ({
     id: doc.id,
     ...(doc.data() as Omit<Chat, 'id'>),

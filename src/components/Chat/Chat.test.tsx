@@ -57,7 +57,7 @@ function Harness({
       }}
     >
       <output data-testid="chat-id">{chatState.chatId}</output>
-      {show && <Chat onClose={closeChat} />}
+      {show && <Chat onClose={closeChat} open />}
     </ChatContext.Provider>
   )
 }
@@ -269,9 +269,10 @@ test('a late completion cannot clear a draft after identity changes', async () =
     />
   )
   expect(screen.getByRole('textbox')).toBeEnabled()
-  expect(screen.getByRole('textbox')).toHaveValue('Preserved')
+  expect(screen.getByRole('textbox')).toHaveValue('')
+  await userEvent.type(screen.getByRole('textbox'), 'New owner draft')
   await act(async () => confirm())
-  expect(screen.getByRole('textbox')).toHaveValue('Preserved')
+  expect(screen.getByRole('textbox')).toHaveValue('New owner draft')
   expect(
     screen.queryByText('Your message has been sent')
   ).not.toBeInTheDocument()
@@ -303,7 +304,7 @@ test.each(['resolves', 'rejects'])(
         }}
       />
     )
-    expect(input).toHaveValue('Previous draft')
+    expect(input).toHaveValue('')
     expect(input).toBeEnabled()
     await user.clear(input)
     await user.type(input, 'New draft')

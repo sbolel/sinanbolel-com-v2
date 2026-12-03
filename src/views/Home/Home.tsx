@@ -152,7 +152,7 @@ const Home: React.FC = () => {
           },
         }}
       >
-        <Chat onClose={closeChat} />
+        <Chat onClose={closeChat} open={chatOpen} />
       </Dialog>
     </Container>
   )

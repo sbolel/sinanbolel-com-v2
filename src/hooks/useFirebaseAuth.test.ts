@@ -70,16 +70,25 @@ test('restores the saved user passively and asks for consent again if that user 
   expect(connect).not.toHaveBeenCalled()
 })
 
-test('retry after a failed Firebase restore stays passive until consent', () => {
-  const { result } = renderHook(() => useFirebaseAuth())
+test('reload restarts a permanently failed restore and waits for consent', () => {
+  const reload = jest.fn()
+  const { result, unmount } = renderHook(() => useFirebaseAuth(reload))
+  const failure = new Error('Could not restore authentication')
 
-  act(() => failRestoration(new Error('Could not restore authentication')))
+  act(() => failRestoration(failure))
   expect(result.current.status).toBe('restore-error')
   act(() => result.current.retry())
-  expect(result.current.status).toBe('initializing')
+  expect(reload).toHaveBeenCalledTimes(1)
+  act(() => failRestoration(failure))
+  expect(result.current.status).toBe('restore-error')
+  expect(auth.onAuthStateChanged).toHaveBeenCalledTimes(1)
+  expect(connect).not.toHaveBeenCalled()
+  unmount()
+
+  const restarted = renderHook(() => useFirebaseAuth(reload))
   expect(auth.onAuthStateChanged).toHaveBeenCalledTimes(2)
   act(() => observeUser(null))
-  expect(result.current.status).toBe('consent-required')
+  expect(restarted.result.current.status).toBe('consent-required')
   expect(connect).not.toHaveBeenCalled()
 })
 
