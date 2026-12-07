@@ -5375,7 +5375,7 @@ __metadata:
     "@storybook/addon-docs": "npm:11.0.0"
     "@storybook/addon-links": "npm:11.0.0"
     "@storybook/addon-themes": "npm:11.0.0"
-    "@storybook/react": "npm:11.0.0"
+    "@storybook/react": "npm:11.0.2"
     "@storybook/react-vite": "npm:11.0.0"
     "@swc/core": "npm:^1.16.22"
     "@swc/jest": "npm:^0.2.39"
@@ -6126,6 +6126,31 @@ __metadata:
     react-docgen-typescript:
       optional: true
   checksum: 10/6941092e954775981402fe298db54fe217f0f479c8e1bd7fdd8f062fc23e2a816298d8b56af83885095c94f614e146e29c1b5cb0d23acbb90688e69310bd3366
+  languageName: node
+  linkType: hard
+
+"@storybook/react@npm:11.0.2":
+  version: 11.0.2
+  resolution: "@storybook/react@npm:11.0.2"
+  peerDependencies:
+    "@types/react": ^18.0.0 || ^19.0.0
+    "@types/react-dom": ^18.0.0 || ^19.0.0
+    react: ^18.0.0 || ^19.0.0
+    react-docgen: ^8.0.2
+    react-docgen-typescript: ^2.2.2
+    react-dom: ^18.0.0 || ^19.0.0
+    storybook: ^11.0.2
+    typescript: ^5.9.0 || ^6.0.0 || ^7.0.0
+  peerDependenciesMeta:
+    "@types/react":
+      optional: true
+    "@types/react-dom":
+      optional: true
+    react-docgen:
+      optional: true
+    react-docgen-typescript:
+      optional: true
+  checksum: 10/2cc5cc963aa27c0760e642b4835faf21a189913c4f0e202a286e4ac4b1803c4e3f7405f6f0edb3e31fc9bf651b779db0caa69ef7aff1caeb08a9057b22abfb03
   languageName: node
   linkType: hard
 
