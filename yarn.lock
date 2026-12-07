@@ -5373,7 +5373,7 @@ __metadata:
     "@semantic-release/npm": "npm:^13.2.0"
     "@semantic-release/release-notes-generator": "npm:15.0.0-beta.4"
     "@storybook/addon-docs": "npm:11.0.0"
-    "@storybook/addon-links": "npm:11.0.0"
+    "@storybook/addon-links": "npm:11.0.2"
     "@storybook/addon-themes": "npm:11.0.0"
     "@storybook/react": "npm:11.0.0"
     "@storybook/react-vite": "npm:11.0.0"
@@ -6025,19 +6025,19 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@storybook/addon-links@npm:11.0.0":
-  version: 11.0.0
-  resolution: "@storybook/addon-links@npm:11.0.0"
+"@storybook/addon-links@npm:11.0.2":
+  version: 11.0.2
+  resolution: "@storybook/addon-links@npm:11.0.2"
   peerDependencies:
     "@types/react": ^18.0.0 || ^19.0.0
     react: ^18.0.0 || ^19.0.0
-    storybook: ^11.0.0
+    storybook: ^11.0.2
   peerDependenciesMeta:
     "@types/react":
       optional: true
     react:
       optional: true
-  checksum: 10/30fad3cd27a5201a693bbfcf75b618288af6ddf1a4648271ab6aff99f28f68ef15fa9ca84ccdc029da4863c9600ba22117ef57bd0158979d75e2d92ec8134b6c
+  checksum: 10/45b5995917ed68dd6ca84aa36f091ac11c742d55cee6b58808edad3cac731f2816e380713a2c39e5d8749bfbed253f3a9c620c1fb310c1412a674246e9cfcb7c
   languageName: node
   linkType: hard
 

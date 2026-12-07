@@ -88,7 +88,7 @@
     "@semantic-release/npm": "^13.2.0",
     "@semantic-release/release-notes-generator": "15.0.0-beta.4",
     "@storybook/addon-docs": "11.0.0",
-    "@storybook/addon-links": "11.0.0",
+    "@storybook/addon-links": "11.0.2",
     "@storybook/addon-themes": "11.0.0",
     "@storybook/react": "11.0.0",
     "@storybook/react-vite": "11.0.0",
