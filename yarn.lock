@@ -5415,7 +5415,7 @@ __metadata:
     eslint-plugin-react-refresh: "npm:0.5.8"
     eslint-plugin-storybook: "npm:11.0.0"
     firebase: "npm:13.4.0"
-    firebase-tools: "npm:15.37.0"
+    firebase-tools: "npm:15.38.1"
     globals: "npm:17.15.0"
     husky: "npm:^9.1.7"
     jest: "npm:^30.5.2"
@@ -11014,9 +11014,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"firebase-tools@npm:15.37.0":
-  version: 15.37.0
-  resolution: "firebase-tools@npm:15.37.0"
+"firebase-tools@npm:15.38.1":
+  version: 15.38.1
+  resolution: "firebase-tools@npm:15.38.1"
   dependencies:
     "@electric-sql/pglite": "npm:^0.3.3"
     "@electric-sql/pglite-tools": "npm:^0.2.8"
@@ -11086,7 +11086,7 @@ __metadata:
     zod: "npm:^4.0.0"
   bin:
     firebase: lib/bin/firebase.js
-  checksum: 10/412ba71385dbf78a3922ca7d478e8f571bc704665e4019a64e4ac9bc7e0cdd36ca2e223dee46d627e6cd2e9ef8a3f3880f0c98a63cd84ff5130819d79b8339c3
+  checksum: 10/d87dabccaaf8240b9256252ccf5ccd7609cc788128aedebf85414a632990e9ccb370ccd082fc61dee5fb260929135f2bbc9bd48cd2f6cfa73339b527b58423f4
   languageName: node
   linkType: hard
 
