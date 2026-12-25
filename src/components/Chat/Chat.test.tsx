@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { Timestamp } from 'firebase/firestore'
 import { useCallback, useReducer } from 'react'
 import Chat from './Chat'
+import MessageBubble from './MessageBubble'
 import {
   ChatContext,
   chatReducer,
@@ -175,19 +177,58 @@ test('rejects content that becomes empty after sanitization', async () => {
   expect(screen.getByRole('textbox')).toHaveValue(draft)
 })
 
-test('persists sanitized text with Unicode intact', async () => {
-  render(<Harness overrides={{ state: { ...state, chatId: 'existing' } }} />)
+test('stores and renders sanitized text with punctuation and Unicode intact', async () => {
+  const body = '2 < 3 & 5 > 4 👋'
+  const { unmount } = render(
+    <Harness overrides={{ state: { ...state, chatId: 'existing' } }} />
+  )
   await userEvent.type(
     screen.getByRole('textbox'),
-    'Hello 👋<!-- draft note -->'
+    body + '<!-- draft note -->'
   )
   act(submit)
   await waitFor(() =>
     expect(mockAdd).toHaveBeenCalledWith('existing', {
-      body: 'Hello 👋',
+      body,
       from: 'owner',
     })
   )
+
+  const [, savedMessage] = mockAdd.mock.lastCall!
+  unmount()
+  render(
+    <MessageBubble
+      message={{ ...savedMessage, createdAt: Timestamp.fromMillis(0) }}
+      isCurrentUser
+    />
+  )
+  expect(screen.getByText(body)).toBeInTheDocument()
+})
+
+test('accepts a message of exactly 4,096 UTF-8 bytes after trimming', async () => {
+  const body = '🌊'.repeat(1024)
+  render(<Harness />)
+  fireEvent.change(screen.getByRole('textbox'), {
+    target: { value: ' ' + body + ' ' },
+  })
+  act(submit)
+  await waitFor(() =>
+    expect(mockAdd).toHaveBeenCalledWith('new-chat', { body, from: 'owner' })
+  )
+})
+
+test('keeps an oversized draft and creates no chat or message', () => {
+  const draft = '🌊'.repeat(1024) + 'a'
+  render(<Harness />)
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: draft } })
+  act(submit)
+
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Message is too long. Shorten it to 4,096 bytes or less.'
+  )
+  expect(screen.getByRole('textbox')).toHaveValue(draft)
+  expect(mockCreate).not.toHaveBeenCalled()
+  expect(mockAdd).not.toHaveBeenCalled()
 })
 
 test.each([

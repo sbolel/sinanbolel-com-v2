@@ -39,11 +39,13 @@ This app uses Cloud Firestore rules only. It does not use Firebase Realtime Data
 
 ## Chat data contract
 
-Chat uses Firebase anonymous authentication independently of Cognito. It stores
-messages in `chats/{chatId}/messages` with exactly `body` (a nonempty string),
-`from` (the authenticated chat owner's UID), and `createdAt` (a server timestamp).
-Both the writer and message reader use this schema. Legacy `text` and `sentAt`
-fields are not accepted for new writes; existing data is not migrated.
+Chat uses Firebase anonymous authentication independently of Cognito. New chats
+store exactly `userId` (the authenticated owner's UID) and `createdAt` (a server
+timestamp). New messages in `chats/{chatId}/messages` store exactly `body`
+(nonblank plain text up to 4,096 UTF-8 bytes), `from` (the same UID), and
+`createdAt` (a server timestamp). These write checks apply when a document is
+created. Existing chats and messages remain readable by their owners under the
+same read rules.
 
 Chat uses the `(default)` Firestore database. Set
 `VITE_FIREBASE_FIRESTORE_CHAT='(default)'`; the application also uses `(default)`
@@ -64,20 +66,20 @@ message contract or its rules:
    `(default)` database, current published rules, and current Hosting version.
    Save credential-free rollback references for the previous rules and Hosting
    release.
-4. Inspect the project ID in the `deploy:firestore-rules` script in `package.json`
+4. For a tighter message size limit, publish the tested frontend validation
+   before applying the stricter rules. Deploy Hosting with
+   `yarn exec firebase deploy --config firebase.json --project YOUR_FIREBASE_PROJECT_ID --only hosting`.
+   Use the same verified project for Hosting and Firestore and confirm the
+   published bundle selects that project and `(default)`.
+5. Inspect the project ID in the `deploy:firestore-rules` script in `package.json`
    before running `yarn deploy:firestore-rules`. The script targets this
    repository's deployment project; update it before deploying a fork. It uses
    `firebase.json` to deploy rules to `(default)`, without deploying Hosting or
    indexes.
-5. Open the Firebase Console's Firestore **Rules** tab with `(default)` selected.
+6. Open the Firebase Console's Firestore **Rules** tab with `(default)` selected.
    Read back the published source and compare it with the reviewed
    `firestore.rules`; verify the publication time. Allow rules propagation before
    testing new connections.
-6. Deploy the tested frontend with
-   `yarn exec firebase deploy --config firebase.json --project YOUR_FIREBASE_PROJECT_ID --only hosting`.
-   Replace `YOUR_FIREBASE_PROJECT_ID` with the same verified project ID used for
-   the rules deployment. Verify the published bundle selects that project and
-   `(default)`.
 7. After authorization for the smoke test, use a fresh visitor session and send
    two labelled synthetic messages: `Chat smoke test 1 <timestamp>` and
    `Chat smoke test 2 <timestamp>`. Verify the first creates a conversation, the
@@ -90,6 +92,28 @@ retaining rules compatible with the message schema. Restore earlier rules only
 if authorization checks regress, and verify that their message schema remains
 compatible with the frontend. Keep other databases, indexes, and historical
 messages outside the release scope unless the change explicitly requires them.
+
+## Content Security Policy rollout
+
+Firebase Hosting serves the candidate `Content-Security-Policy-Report-Only`
+header from `firebase.json` alongside the enforcing meta policy in `index.html`.
+`yarn preview` reads the same candidate. Use the Hosting emulator or an isolated
+Hosting preview to verify the header on `/`, `/index.html`, `/app`, `/auth/login`,
+`/auth/logout`, `/404`, and a nested SPA fallback. Check the existing redirects,
+cache headers, résumé PDF, and crawler files in the same run.
+
+Use the browser console or `securitypolicyviolation` events during the rehearsal.
+Verify password sign-in, federated return, session refresh, logout, and chat
+send, subscription, and reload in Chromium and Safari. Use an isolated Firebase
+project and a Cognito app client with a verified managed-login domain and
+registered HTTPS return URLs. Add the exact managed-login origin to
+`connect-src` before testing the federated code exchange. A Hosting preview
+channel uses the backend selected by the build.
+
+Before promoting the policy, repeat the browser checks with the candidate as
+the sole enforcing policy on the isolated target. Ship the enforcing header and
+meta removal together after the checks pass, then verify the public responses
+and approved smoke flows. Record the prior Hosting version for rollback.
 
 ## Running the Project
 

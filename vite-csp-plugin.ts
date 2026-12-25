@@ -27,13 +27,7 @@ export function cspPlugin(options: CSPPluginOptions = {}): Plugin {
   return {
     name: 'csp-plugin',
     configureServer(server) {
-      server.middlewares.use((req, res, next) => {
-        res.setHeader('Content-Security-Policy', policy)
-        next()
-      })
-    },
-    configurePreviewServer(server) {
-      server.middlewares.use((req, res, next) => {
+      server.middlewares.use((_req, res, next) => {
         res.setHeader('Content-Security-Policy', policy)
         next()
       })

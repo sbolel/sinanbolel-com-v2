@@ -14,10 +14,15 @@ import {
   connectFirestoreEmulator,
   doc,
   getDocFromServer,
+  getDocsFromServer,
   getFirestore,
+  limit,
   onSnapshot,
+  orderBy,
+  query,
   serverTimestamp,
   Timestamp,
+  where,
 } from 'firebase/firestore'
 
 const projectId = 'demo-sinan-chat-tests'
@@ -38,7 +43,7 @@ function connectClient(t, name) {
 }
 
 test(
-  'anonymous owner can send and subscribe to messages in one chat',
+  'anonymous owner can send, subscribe, and reload their latest chat',
   { timeout: 20_000 },
   async (t) => {
     const owner = connectClient(t, 'client-owner')
@@ -51,10 +56,11 @@ test(
       createdAt: serverTimestamp(),
     })
     const messages = collection(chat, 'messages')
+    const orderedMessages = query(messages, orderBy('createdAt', 'asc'))
     const bodies = ['First message', 'Second message']
     const received = new Promise((resolve, reject) => {
       const unsubscribe = onSnapshot(
-        messages,
+        orderedMessages,
         { includeMetadataChanges: true },
         (snapshot) => {
           if (
@@ -68,20 +74,27 @@ test(
       )
       t.after(unsubscribe)
     })
-    const [first, , persisted] = await Promise.all([
-      addDoc(messages, {
-        body: bodies[0],
-        from: user.uid,
-        createdAt: serverTimestamp(),
-      }),
+    const firstWrite = addDoc(messages, {
+      body: bodies[0],
+      from: user.uid,
+      createdAt: serverTimestamp(),
+    })
+    const secondWrite = firstWrite.then(() =>
       addDoc(messages, {
         body: bodies[1],
         from: user.uid,
         createdAt: serverTimestamp(),
-      }),
+      })
+    )
+    const [first, , persisted] = await Promise.all([
+      firstWrite,
+      secondWrite,
       received,
     ])
-    assert.deepEqual(persisted.map(({ body }) => body).sort(), bodies)
+    assert.deepEqual(
+      persisted.map(({ body }) => body),
+      bodies
+    )
     for (const message of persisted) {
       assert.deepEqual(Object.keys(message).sort(), [
         'body',
@@ -92,10 +105,52 @@ test(
       assert.ok(message.createdAt instanceof Timestamp)
     }
 
+    const latestChat = await getDocsFromServer(
+      query(
+        collection(owner.db, 'chats'),
+        where('userId', '==', user.uid),
+        orderBy('createdAt', 'desc'),
+        limit(1)
+      )
+    )
+    assert.deepEqual(
+      latestChat.docs.map(({ id }) => id),
+      [chat.id]
+    )
+    const reloadedMessages = await getDocsFromServer(
+      query(
+        collection(latestChat.docs[0].ref, 'messages'),
+        orderBy('createdAt', 'asc')
+      )
+    )
+    assert.deepEqual(
+      reloadedMessages.docs.map((entry) => entry.data().body),
+      bodies
+    )
+
     await signInAnonymously(visitor.auth)
     await assert.rejects(getDocFromServer(doc(visitor.db, first.path)), {
       code: 'permission-denied',
     })
+    const visitorMessages = query(
+      collection(visitor.db, chat.path, 'messages'),
+      orderBy('createdAt', 'asc')
+    )
+    await assert.rejects(getDocsFromServer(visitorMessages), {
+      code: 'permission-denied',
+    })
+    const visitorSubscription = new Promise((resolve, reject) => {
+      const unsubscribe = onSnapshot(
+        visitorMessages,
+        { includeMetadataChanges: true },
+        (snapshot) => {
+          if (!snapshot.metadata.fromCache) resolve(snapshot)
+        },
+        reject
+      )
+      t.after(unsubscribe)
+    })
+    await assert.rejects(visitorSubscription, { code: 'permission-denied' })
     await signOut(owner.auth)
     assert.equal(owner.auth.currentUser, null)
   }
