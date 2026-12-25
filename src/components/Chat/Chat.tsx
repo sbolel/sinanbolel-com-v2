@@ -191,7 +191,7 @@ const Chat: React.FC<ChatProps> = ({ onClose }) => {
       if (trimmedMessage === '') return
       const body = DOMPurify.sanitize(trimmedMessage, {
         RETURN_DOM_FRAGMENT: true,
-      }).textContent?.trim()
+      })?.textContent?.trim()
       if (!body) {
         chatDispatch({
           type: 'SHOW_ERROR',
