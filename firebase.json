@@ -40,6 +40,15 @@
     ],
     "headers": [
       {
+        "regex": "^/((?i:app|auth)(/.*)?|404/?)$",
+        "headers": [
+          {
+            "key": "X-Robots-Tag",
+            "value": "noindex"
+          }
+        ]
+      },
+      {
         "source": "**/*.pdf",
         "headers": [
           {
