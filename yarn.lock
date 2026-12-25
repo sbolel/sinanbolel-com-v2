@@ -5372,7 +5372,7 @@ __metadata:
     "@semantic-release/github": "npm:12.0.11"
     "@semantic-release/npm": "npm:^13.2.0"
     "@semantic-release/release-notes-generator": "npm:15.0.0-beta.4"
-    "@storybook/addon-docs": "npm:11.0.0"
+    "@storybook/addon-docs": "npm:11.0.7"
     "@storybook/addon-links": "npm:11.0.2"
     "@storybook/addon-themes": "npm:11.0.0"
     "@storybook/react": "npm:11.0.2"
@@ -6006,9 +6006,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@storybook/addon-docs@npm:11.0.0":
-  version: 11.0.0
-  resolution: "@storybook/addon-docs@npm:11.0.0"
+"@storybook/addon-docs@npm:11.0.7":
+  version: 11.0.7
+  resolution: "@storybook/addon-docs@npm:11.0.7"
   dependencies:
     "@mdx-js/react": "npm:^3.0.0"
     "@storybook/icons": "npm:^2.0.2"
@@ -6017,11 +6017,11 @@ __metadata:
     unplugin: "npm:^2.3.5"
   peerDependencies:
     "@types/react": ^18.0.0 || ^19.0.0
-    storybook: ^11.0.0
+    storybook: ^11.0.7
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10/caba14e41994398720e5dba4bcdec34f7b42497cbcf1c3f3b1b1c4b2d8eeefb89b3bb282ccf2712459bca49581bb41c997f3df06423198d68d2e451cb15ca31f
+  checksum: 10/bcb9a4d6166ee98accbe26a24dec90f98ce9ec711cf84e920cf0b9ccdf3059e7c9260d1f820a18136920f4a125ee1b6ee812da6e15cec479ebe55a535c9a4fec
   languageName: node
   linkType: hard
 
