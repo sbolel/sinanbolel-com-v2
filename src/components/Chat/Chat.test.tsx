@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import DOMPurify from 'dompurify'
 import { Timestamp } from 'firebase/firestore'
 import { useCallback, useReducer } from 'react'
 import Chat from './Chat'
@@ -67,7 +68,7 @@ beforeEach(() => {
   mockAdd.mockResolvedValue(undefined)
   log = jest.spyOn(console, 'error').mockImplementation(() => {})
 })
-afterEach(() => log.mockRestore())
+afterEach(() => jest.restoreAllMocks())
 
 test('creates a conversation and clears the draft only after confirmed delivery', async () => {
   let confirm!: () => void
@@ -175,6 +176,28 @@ test('rejects content that becomes empty after sanitization', async () => {
   expect(mockCreate).not.toHaveBeenCalled()
   expect(mockAdd).not.toHaveBeenCalled()
   expect(screen.getByRole('textbox')).toHaveValue(draft)
+})
+
+test('keeps the draft and writes nothing when sanitization returns null', async () => {
+  const sanitizer: {
+    sanitize: (
+      input: string,
+      config: { RETURN_DOM_FRAGMENT: true }
+    ) => DocumentFragment | null
+  } = DOMPurify
+  jest.spyOn(sanitizer, 'sanitize').mockReturnValueOnce(null)
+
+  const draft = 'Keep this draft'
+  render(<Harness />)
+  await userEvent.type(screen.getByRole('textbox'), draft)
+  act(submit)
+
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Please enter a message before sending.'
+  )
+  expect(screen.getByRole('textbox')).toHaveValue(draft)
+  expect(mockCreate).not.toHaveBeenCalled()
+  expect(mockAdd).not.toHaveBeenCalled()
 })
 
 test('stores and renders sanitized text with punctuation and Unicode intact', async () => {
