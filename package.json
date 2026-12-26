@@ -148,7 +148,7 @@
     "sass-embedded": "1.108.2",
     "semantic-release": "26.0.1",
     "source-map-explorer": "^2.5.3",
-    "storybook": "11.0.0",
+    "storybook": "11.0.7",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "typescript-plugin-css-modules": "5.3.1",
     "vite": "8.4.1",

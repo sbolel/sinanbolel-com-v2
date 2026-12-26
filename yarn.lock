@@ -5445,7 +5445,7 @@ __metadata:
     sass-embedded: "npm:1.108.2"
     semantic-release: "npm:26.0.1"
     source-map-explorer: "npm:^2.5.3"
-    storybook: "npm:11.0.0"
+    storybook: "npm:11.0.7"
     typescript: "npm:@typescript/typescript6@6.0.2"
     typescript-plugin-css-modules: "npm:5.3.1"
     uswds: "npm:^2.14.0"
@@ -18822,9 +18822,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"storybook@npm:11.0.0":
-  version: 11.0.0
-  resolution: "storybook@npm:11.0.0"
+"storybook@npm:11.0.7":
+  version: 11.0.7
+  resolution: "storybook@npm:11.0.7"
   dependencies:
     "@storybook/global": "npm:^5.0.0"
     "@storybook/icons": "npm:^2.0.2"
@@ -18841,7 +18841,7 @@ __metadata:
       optional: true
   bin:
     storybook: ./dist/bin/dispatcher.js
-  checksum: 10/1546f9afe403baecbbca54ec6d27e2f04d1dc28fc90dd250b7eefa61b9ff5a367352c5a6c5c780c7cd577aa173c3322c61ba2220feb5d6be4a87f6d422b28c09
+  checksum: 10/181869cf7a406106f65ff0b47a72f45b58b7ec423e3ad59c0125e94a3b16325f7f17c0b400dc01173c6deefb4dcd0c67332d6892f4eaafe832a29b1959442d8d
   languageName: node
   linkType: hard
 
