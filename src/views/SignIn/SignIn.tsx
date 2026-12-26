@@ -1,21 +1,19 @@
-/**
- * The view at the /login route that renders the sign in form.
- * @module views/SignIn/SignIn
- */
-import React, { memo, ReactNode, useMemo } from 'react'
+import { Link, useLocation } from 'react-router'
 import { useTheme } from '@mui/material/styles'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import LinearProgress from '@mui/material/LinearProgress'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import InputFormControl from '@/components/forms/InputFormControl'
-import CircularProgress from '@mui/material/CircularProgress'
-import Backdrop from '@mui/material/Backdrop'
 import PasswordVisibilityToggle from '@/components/PasswordVisibilityToggle'
 import SubmitButton from '@/components/forms/SubmitButton'
-import BlankLayout from '@/layouts/BlankLayout'
+import { Routes } from '@/router/constants'
+import { usePageEntry } from '@/router/usePageEntry'
+import { getCognitoOptions } from '@/utils/configureCognito'
 import useSignIn from '@/views/SignIn/useSignIn'
+import SignInChallengeForm from '@/views/SignIn/SignInChallenge'
 import {
   BoxWrapper,
   CenteredFlexBox,
@@ -24,201 +22,187 @@ import {
   SignInGraphic,
   VerticalCenteredFlexBox,
 } from '@/views/SignIn/SignIn.components'
-import type { TContext, TFieldValues } from '@/views/SignIn/SignIn.interfaces'
 import {
   PUBLIC_APP_NAME,
   SIGN_IN_CTA,
   SIGN_IN_CTA_IDP,
   SIGN_IN_DIRECTIONS,
   SIGN_IN_EMAIL_PLACEHOLDER,
-  SIGN_IN_GREETING,
 } from '@/locales/en'
-import CONFIG from '@/utils/config'
 
-// Extract LoadingIcon into a separate memoized component
-const LoadingIcon = memo(function LoadingIcon() {
-  const { loading = false } = useSignIn()
-  const { breakpoints } = useTheme()
-  const hidden = useMediaQuery(breakpoints.down('md'))
-
-  if (!loading) return null
-
-  return (
-    <Backdrop
-      open={loading}
-      style={{ marginTop: 0 }}
-      sx={{
-        borderRadius: hidden ? 2 : 0,
-        position: 'absolute',
-      }}
-    >
-      <CircularProgress data-testid="linear-indeterminate" />
-    </Backdrop>
-  )
-})
-
-// Extract PasswordToggle into a proper memoized component
-const PasswordToggle = memo(function PasswordToggle({
-  showPassword,
-  setShowPassword,
+function SignInForm({
+  federatedSignInFailed,
+  federatedSignInEnabled,
 }: {
-  showPassword: boolean
-  setShowPassword: (show: boolean) => void
+  federatedSignInFailed: boolean
+  federatedSignInEnabled: boolean
 }) {
-  return (
-    <PasswordVisibilityToggle
-      showPassword={showPassword}
-      setShowPassword={setShowPassword}
-    />
-  )
-})
-
-// Extract SignInForm into a separate memoized component
-const SignInForm = memo(function SignInForm() {
   const {
+    challenge,
     control,
-    loading,
-    handleFederatedSignIn,
-    handleSubmit,
+    error,
+    pending,
+    isSubmitting,
     showPassword,
     setShowPassword,
-  } = useSignIn()
+    onCredentials,
+    onFederatedSignIn,
+    onChallenge,
+    restart,
+  } = useSignIn(federatedSignInFailed)
+  const busy = pending !== null
+  const fieldFeedback = {
+    'aria-live': isSubmitting ? 'off' : 'polite',
+  } as const
 
-  // Memoize the form content
-  const formContent = useMemo(
-    () => (
-      <>
-        <InputFormControl<TFieldValues, TContext>
-          control={control}
-          name="email"
-          InputProps={{
-            autoComplete: 'username',
-            placeholder: SIGN_IN_EMAIL_PLACEHOLDER,
-          }}
+  return (
+    <Stack spacing={2}>
+      {challenge ? (
+        <SignInChallengeForm
+          key={challenge.signInStep}
+          step={challenge}
+          busy={busy}
+          onSubmit={onChallenge}
+          onRestart={restart}
         />
-        <InputFormControl<TFieldValues, TContext>
-          control={control}
-          name="password"
-          InputProps={{
-            autoComplete: 'current-password',
-            endAdornment: (
-              <PasswordToggle
-                showPassword={showPassword}
-                setShowPassword={setShowPassword}
-              />
-            ),
-            type: showPassword ? 'text' : 'password',
-          }}
-        />
-        <SubmitButton disabled={loading} fullWidth name="login" role="button">
-          {SIGN_IN_CTA}
-        </SubmitButton>
-        <LoadingIcon />
-        {CONFIG.IDP_ENABLED && (
-          <>
-            <Typography align="center" variant="subtitle2">
-              or...
-            </Typography>
+      ) : (
+        <Stack
+          component="form"
+          aria-labelledby="sign-in-heading"
+          aria-describedby="sign-in-instructions"
+          aria-busy={busy}
+          onSubmit={onCredentials}
+          noValidate
+          spacing={2}
+        >
+          <InputFormControl
+            control={control}
+            name="email"
+            FormControlProps={{ required: true }}
+            FormHelperTextProps={fieldFeedback}
+            InputProps={{
+              autoComplete: 'username',
+              type: 'email',
+              readOnly: busy,
+              placeholder: SIGN_IN_EMAIL_PLACEHOLDER,
+            }}
+          />
+          <InputFormControl
+            control={control}
+            name="password"
+            FormControlProps={{ required: true }}
+            FormHelperTextProps={fieldFeedback}
+            InputProps={{
+              autoComplete: 'current-password',
+              type: showPassword ? 'text' : 'password',
+              readOnly: busy,
+              endAdornment: (
+                <PasswordVisibilityToggle
+                  showPassword={showPassword}
+                  setShowPassword={setShowPassword}
+                />
+              ),
+            }}
+          />
+          <SubmitButton fullWidth aria-disabled={busy}>
+            {SIGN_IN_CTA}
+          </SubmitButton>
+          {federatedSignInEnabled && (
             <Button
               fullWidth
-              onClick={handleFederatedSignIn}
-              role="button"
+              type="button"
+              onClick={onFederatedSignIn}
+              aria-disabled={busy}
               variant="outlined"
             >
               {SIGN_IN_CTA_IDP}
             </Button>
-          </>
-        )}
-      </>
-    ),
-    [control, loading, handleFederatedSignIn, showPassword, setShowPassword]
-  )
-
-  return (
-    <Stack
-      component="form"
-      id="login-form"
-      role="form"
-      autoComplete="off"
-      onSubmit={handleSubmit}
-      spacing={3}
-    >
-      {formContent}
+          )}
+        </Stack>
+      )}
+      <Box>
+        <Typography role="status">
+          {pending === 'idp'
+            ? 'Opening identity provider…'
+            : pending === 'challenge'
+              ? 'Verifying…'
+              : pending === 'password'
+                ? 'Signing in…'
+                : ''}
+        </Typography>
+        {busy && <LinearProgress aria-hidden="true" />}
+        <Typography role="alert" sx={{ color: '#B42318' }}>
+          {error}
+        </Typography>
+      </Box>
     </Stack>
   )
-})
+}
 
-/**
- * Component that renders the page containing the sign in form.
- * @returns {React.JSX.Element} component that renders the the sign in form.
- */
-const SignIn = (): React.JSX.Element => {
+export default function SignIn() {
   const { breakpoints } = useTheme()
-  const hidden = useMediaQuery(breakpoints.down('md'))
-
-  // Memoize logo component
-  const LogoComponent = useMemo(() => {
-    if (hidden) return null
-
-    return (
-      <CenteredFlexBox
-        sx={{
-          position: 'absolute',
-          left: 40,
-          top: 30,
-        }}
-      >
-        <SignInGraphic />
-        <Typography
-          variant="h6"
-          sx={{
-            fontSize: '1.5rem !important',
-            lineHeight: 1,
-            ml: 2,
-          }}
-        >
-          {PUBLIC_APP_NAME}
-        </Typography>
-      </CenteredFlexBox>
-    )
-  }, [hidden])
+  const compact = useMediaQuery(breakpoints.down('md'))
+  const heading = usePageEntry('Sign in')
+  const { key, state } = useLocation()
+  const cognito = getCognitoOptions()
 
   return (
-    <BoxWrapper
-      id="box-wrapper"
-      sx={{
-        height: '100%',
-        position: 'relative',
-      }}
-    >
-      {hidden === false && (
+    <BoxWrapper sx={{ minHeight: '100dvh', position: 'relative' }}>
+      {!compact && (
         <CenteredFlexBox sx={{ flex: 1, position: 'relative' }}>
           <LoginIllustrationWrapper />
         </CenteredFlexBox>
       )}
-      <RightWrapper hidden={hidden}>
+      <RightWrapper hidden={compact}>
         <CenteredFlexBox
           sx={{
             backgroundColor: 'background.paper',
             flexFlow: 'column',
-            height: '100%',
-            p: 7,
+            minHeight: '100%',
+            p: { xs: 0, sm: 4, md: 7 },
+            boxSizing: 'border-box',
           }}
         >
-          {LogoComponent}
+          {!compact && (
+            <CenteredFlexBox sx={{ position: 'absolute', left: 40, top: 30 }}>
+              <SignInGraphic />
+              <Typography variant="h6" component="span" sx={{ ml: 2 }}>
+                {PUBLIC_APP_NAME}
+              </Typography>
+            </CenteredFlexBox>
+          )}
           <VerticalCenteredFlexBox>
-            <Box sx={{ mb: 6 }}>
-              <Typography variant="h5">{`${SIGN_IN_GREETING} 👋🏻`}</Typography>
-              <Typography variant="body2">{SIGN_IN_DIRECTIONS}</Typography>
+            <Box sx={{ mb: 4 }}>
+              <Typography
+                variant="h5"
+                component="h1"
+                id="sign-in-heading"
+                ref={heading}
+                tabIndex={-1}
+              >
+                Sign in
+              </Typography>
+              {cognito && (
+                <Typography variant="body2" id="sign-in-instructions">
+                  {SIGN_IN_DIRECTIONS}
+                </Typography>
+              )}
             </Box>
-            <SignInForm />
+            {cognito ? (
+              <SignInForm
+                key={key}
+                federatedSignInFailed={state?.federatedSignInFailed === true}
+                federatedSignInEnabled={Boolean(cognito.loginWith)}
+              />
+            ) : (
+              <>
+                <Typography sx={{ mb: 2 }}>Sign-in is unavailable.</Typography>
+                <Link to={Routes.ROOT}>Back to home</Link>
+              </>
+            )}
           </VerticalCenteredFlexBox>
         </CenteredFlexBox>
       </RightWrapper>
     </BoxWrapper>
   )
 }
-
-SignIn.getLayout = (page: ReactNode) => <BlankLayout>{page}</BlankLayout>
-
-export default memo(SignIn)

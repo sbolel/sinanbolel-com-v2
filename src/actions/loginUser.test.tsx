@@ -1,111 +1,118 @@
-import { fetchAuthSession, fetchUserAttributes, signIn } from 'aws-amplify/auth'
+import { confirmSignIn, fetchAuthSession, signIn } from 'aws-amplify/auth'
 import { AuthActions } from '@/actions/actionTypes'
-import loginUser from '@/actions/loginUser'
+import loginUser, { confirmLogin } from '@/actions/loginUser'
 
 jest.mock('aws-amplify/auth', () => ({
+  confirmSignIn: jest.fn(),
   fetchAuthSession: jest.fn(),
-  fetchUserAttributes: jest.fn(),
   signIn: jest.fn(),
 }))
 
-const mockDispatch = jest.fn()
+const dispatch = jest.fn()
+const credentials = { email: 'user@example.com', password: 'password' }
+const session = {
+  tokens: { accessToken: { payload: {}, toString: () => 'test-token' } },
+}
+const done = { isSignedIn: true, nextStep: { signInStep: 'DONE' } } as const
 
-describe('loginUser action', () => {
-  const payload = { email: 'test@test.com', password: 'password' }
-  const signInFn = signIn as jest.MockedFunction<typeof signIn>
-  const sessionFn = fetchAuthSession as jest.MockedFunction<
-    typeof fetchAuthSession
-  >
-  const userAttributesFn = fetchUserAttributes as jest.MockedFunction<
-    typeof fetchUserAttributes
-  >
+test('reports success only after Amplify provides a completed sign-in and access token', async () => {
+  jest.mocked(signIn).mockResolvedValue(done)
+  jest.mocked(fetchAuthSession).mockResolvedValue(session)
 
-  beforeEach(() => {
-    jest.resetAllMocks()
-
-    signInFn.mockResolvedValue({
-      isSignedIn: true,
-      nextStep: { signInStep: 'DONE' },
-    })
-    sessionFn.mockResolvedValue({
-      tokens: {
-        accessToken: { payload: {}, toString: () => 'jwtToken' },
-      },
-    })
-    userAttributesFn.mockResolvedValue({
-      email: payload.email,
-      preferred_username: 'username',
-    })
+  await expect(loginUser(dispatch, credentials)).resolves.toEqual({
+    status: 'signed-in',
   })
-
-  test('dispatches LOGIN_REQUEST action', async () => {
-    await loginUser(mockDispatch, payload)
-    expect(mockDispatch).toHaveBeenCalledWith({
-      type: AuthActions.LOGIN_REQUEST,
-    })
+  expect(signIn).toHaveBeenCalledWith({
+    username: credentials.email,
+    password: credentials.password,
   })
-
-  test('calls Auth.signIn and Auth.currentSession on successful login', async () => {
-    await loginUser(mockDispatch, payload)
-    expect(signIn).toHaveBeenCalledWith({
-      username: payload.email,
-      password: payload.password,
-    })
-    expect(fetchAuthSession).toHaveBeenCalled()
+  expect(dispatch).toHaveBeenNthCalledWith(1, {
+    type: AuthActions.LOGIN_REQUEST,
   })
-
-  test('dispatches LOGIN_SUCCESS action on successful login with the correct payload', async () => {
-    await loginUser(mockDispatch, payload)
-    expect(mockDispatch).toHaveBeenCalledWith({
-      type: AuthActions.LOGIN_SUCCESS,
-      payload: {
-        jwtToken: 'jwtToken',
-        email: payload.email,
-        username: 'username',
-      },
-    })
+  expect(dispatch).toHaveBeenNthCalledWith(2, {
+    type: AuthActions.LOGIN_SUCCESS,
+    payload: { jwtToken: 'test-token' },
   })
+})
 
-  test('dispatches LOGIN_FAILURE action on failed login', async () => {
-    signInFn.mockRejectedValue(new Error('Login failed'))
-    await loginUser(mockDispatch, payload)
-    expect(mockDispatch).toHaveBeenCalledWith({
+test('returns a safe failure for a rejected password without attempting to read a session', async () => {
+  jest.mocked(signIn).mockRejectedValue(new Error('Sensitive service detail'))
+
+  await expect(loginUser(dispatch, credentials)).resolves.toEqual({
+    status: 'failed',
+    reason: 'credentials',
+  })
+  expect(fetchAuthSession).not.toHaveBeenCalled()
+  expect(dispatch).toHaveBeenLastCalledWith({
+    type: AuthActions.LOGIN_FAILURE,
+    error: new Error('Sign-in failed'),
+  })
+})
+
+test.each([
+  {},
+  { tokens: { accessToken: { payload: {}, toString: () => '' } } },
+])(
+  'reports failure when completed sign-in does not have an access token',
+  async (result) => {
+    jest.mocked(signIn).mockResolvedValue(done)
+    jest.mocked(fetchAuthSession).mockResolvedValue(result)
+
+    await expect(loginUser(dispatch, credentials)).resolves.toMatchObject({
+      status: 'failed',
+    })
+    expect(dispatch).toHaveBeenLastCalledWith({
       type: AuthActions.LOGIN_FAILURE,
-      error: new Error('Login failed'),
+      error: new Error('Sign-in failed'),
     })
+  }
+)
+
+test('returns a supported challenge without consuming session tokens', async () => {
+  const nextStep = { signInStep: 'CONFIRM_SIGN_IN_WITH_TOTP_CODE' } as const
+  jest.mocked(signIn).mockResolvedValue({ isSignedIn: false, nextStep })
+
+  await expect(loginUser(dispatch, credentials)).resolves.toEqual({
+    status: 'challenge',
+    step: nextStep,
+  })
+  expect(fetchAuthSession).not.toHaveBeenCalled()
+  expect(dispatch).toHaveBeenCalledTimes(1)
+})
+
+test('returns a recovery failure when a different account flow is required', async () => {
+  jest.mocked(signIn).mockResolvedValue({
+    isSignedIn: false,
+    nextStep: { signInStep: 'RESET_PASSWORD' },
   })
 
-  test('dispatches LOGIN_FAILURE action if the session is not valid', async () => {
-    sessionFn.mockResolvedValue({})
-    await loginUser(mockDispatch, payload)
-    expect(mockDispatch).toHaveBeenCalledWith({
-      type: AuthActions.LOGIN_FAILURE,
-      error: new Error('Invalid user session'),
-    })
+  await expect(loginUser(dispatch, credentials)).resolves.toEqual({
+    status: 'failed',
+    reason: 'unsupported',
   })
+  expect(fetchAuthSession).not.toHaveBeenCalled()
+})
 
-  test('dispatches LOGIN_FAILURE action if the jwtToken is not valid', async () => {
-    sessionFn.mockResolvedValue({
-      tokens: {
-        accessToken: { payload: {}, toString: () => '' },
-      },
-    })
-    await loginUser(mockDispatch, payload)
-    expect(mockDispatch).toHaveBeenCalledWith({
-      type: AuthActions.LOGIN_FAILURE,
-      error: new Error('No JWT token'),
-    })
-  })
+test('confirms a sign-in challenge through the same token check', async () => {
+  jest.mocked(confirmSignIn).mockResolvedValue(done)
+  jest.mocked(fetchAuthSession).mockResolvedValue(session)
 
-  test('dispatches LOGIN_FAILURE action if the user object is not valid', async () => {
-    signInFn.mockResolvedValue({
-      isSignedIn: false,
-      nextStep: { signInStep: 'CONFIRM_SIGN_IN_WITH_PASSWORD' },
-    })
-    await loginUser(mockDispatch, payload)
-    expect(mockDispatch).toHaveBeenCalledWith({
-      type: AuthActions.LOGIN_FAILURE,
-      error: new Error('Invalid user'),
-    })
+  await expect(
+    confirmLogin(dispatch, { challengeResponse: '012345' })
+  ).resolves.toEqual({ status: 'signed-in' })
+  expect(confirmSignIn).toHaveBeenCalledWith({ challengeResponse: '012345' })
+  expect(dispatch).toHaveBeenLastCalledWith({
+    type: AuthActions.LOGIN_SUCCESS,
+    payload: { jwtToken: 'test-token' },
   })
+})
+
+test('asks the user to restart when Amplify no longer has the challenge session', async () => {
+  const expired = new Error('No active sign-in session')
+  expired.name = 'SignInException'
+  jest.mocked(confirmSignIn).mockRejectedValue(expired)
+
+  await expect(
+    confirmLogin(dispatch, { challengeResponse: '123456' })
+  ).resolves.toEqual({ status: 'failed', reason: 'restart' })
 })

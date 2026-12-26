@@ -1,8 +1,9 @@
 import { useContext } from 'react'
-import { screen, render, act, waitFor } from '@testing-library/react'
-import { fetchAuthSession, getCurrentUser } from 'aws-amplify/auth'
+import { screen, render, waitFor } from '@testing-library/react'
+import { fetchAuthSession } from 'aws-amplify/auth'
 import AuthProvider from '@/store/auth/AuthProvider'
 import AuthStateContext from '@/store/auth/AuthStateContext'
+import CONFIG from '@/utils/config'
 
 const AuthStateProbe = () => {
   const authState = useContext(AuthStateContext)
@@ -17,102 +18,53 @@ const AuthStateProbe = () => {
 
 const Content = () => (
   <AuthProvider>
-    <div>Child component</div>
-    <AuthStateProbe />
+    <>
+      <div>Child component</div>
+      <AuthStateProbe />
+    </>
   </AuthProvider>
 )
 
-const flushEffects = async () => {
-  await act(async () => {
-    await Promise.resolve()
-  })
-}
-
 jest.mock('aws-amplify/auth', () => ({
   fetchAuthSession: jest.fn(),
-  getCurrentUser: jest.fn(),
 }))
 
-const mockGetCurrentUser = getCurrentUser as jest.MockedFunction<
-  typeof getCurrentUser
->
-const mockFetchAuthSession = fetchAuthSession as jest.MockedFunction<
-  typeof fetchAuthSession
->
+const mockFetchAuthSession = jest.mocked(fetchAuthSession)
+const userPoolId = CONFIG.USER_POOL_ID
 
-const mockSession = (jwtToken: string) => ({
-  tokens: {
-    accessToken: {
-      payload: {},
-      toString: () => jwtToken,
-    },
-  },
+afterEach(() => {
+  CONFIG.USER_POOL_ID = userPoolId
 })
 
-describe('AuthProvider', () => {
-  beforeEach(() => {
-    jest.clearAllMocks()
-    mockGetCurrentUser.mockResolvedValue({
-      username: 'test',
-      userId: 'test',
-    })
-    mockFetchAuthSession.mockResolvedValue(mockSession('mockJwtToken'))
+test('initializes from the current session without forcing another refresh', async () => {
+  mockFetchAuthSession.mockResolvedValue({
+    tokens: { accessToken: { payload: {}, toString: () => 'fixture-token' } },
   })
+  render(<Content />)
 
-  test('renders the children', async () => {
-    render(<Content />)
-    await flushEffects()
-    expect(screen.getByText('Child component')).toBeInTheDocument()
-  })
+  expect(screen.getByText('Child component')).toBeInTheDocument()
+  await waitFor(() =>
+    expect(screen.getByTestId('jwt-token')).toHaveTextContent('fixture-token')
+  )
+  expect(mockFetchAuthSession).toHaveBeenCalledTimes(1)
+  expect(mockFetchAuthSession).toHaveBeenCalledWith()
+})
 
-  test('initializes the AuthContext on mount', async () => {
-    render(<Content />)
-    await flushEffects()
+test('records an unexpected session initialization failure', async () => {
+  mockFetchAuthSession.mockRejectedValue(new Error('Initialization error'))
+  render(<Content />)
 
-    await waitFor(() => {
-      expect(mockGetCurrentUser).toHaveBeenCalledTimes(1)
-      expect(mockFetchAuthSession).toHaveBeenCalledTimes(2)
-      expect(mockFetchAuthSession).toHaveBeenNthCalledWith(2, {
-        forceRefresh: true,
-      })
-    })
-  })
+  await waitFor(() =>
+    expect(screen.getByTestId('auth-error')).toHaveTextContent(
+      'Initialization error'
+    )
+  )
+})
 
-  test('handles initialization error', async () => {
-    const mockError = new Error('Initialization error')
-    mockGetCurrentUser.mockRejectedValue(mockError)
+test('renders with no auth request when optional configuration is absent', () => {
+  CONFIG.USER_POOL_ID = ''
+  render(<Content />)
 
-    render(<Content />)
-    await flushEffects()
-
-    await waitFor(() => {
-      expect(mockGetCurrentUser).toHaveBeenCalled()
-      expect(mockFetchAuthSession).toHaveBeenCalledTimes(1)
-      expect(screen.getByTestId('auth-error')).toHaveTextContent(
-        'Initialization error'
-      )
-    })
-  })
-
-  test('dispatches login success with the refreshed jwt token when one is returned', async () => {
-    const accessToken = { toString: () => 'staleJwtToken' }
-    const refreshedAccessToken = { toString: () => 'freshJwtToken' }
-    mockFetchAuthSession
-      .mockResolvedValueOnce({
-        tokens: {
-          accessToken,
-        },
-      } as never)
-      .mockResolvedValueOnce({
-        tokens: {
-          accessToken: refreshedAccessToken,
-        },
-      } as never)
-    render(<Content />)
-    await flushEffects()
-
-    await waitFor(() => {
-      expect(screen.getByTestId('jwt-token')).toHaveTextContent('freshJwtToken')
-    })
-  })
+  expect(screen.getByText('Child component')).toBeInTheDocument()
+  expect(mockFetchAuthSession).not.toHaveBeenCalled()
 })

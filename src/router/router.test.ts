@@ -1,56 +1,56 @@
-import router from './router'
+import { matchRoutes } from 'react-router'
+import { appRoutes } from './router'
 import authLoader from './authLoader'
 import { RouteIds, Routes } from './constants'
-import getJWT from '@/utils/getJWT'
+import { getAuthTokens } from '@/utils/getJWT'
 
-jest.mock('@/utils/getJWT', () => jest.fn())
+jest.mock('@/utils/getJWT')
 
-const mockGetJWT = getJWT as jest.MockedFunction<typeof getJWT>
+test('matches the dashboard index beneath its protected layout', () => {
+  expect(
+    matchRoutes(appRoutes, Routes.DASHBOARD)?.map(({ route }) => route.id)
+  ).toEqual(
+    expect.arrayContaining([
+      RouteIds.ROOT,
+      RouteIds.PROTECTED,
+      RouteIds.DASHBOARD,
+    ])
+  )
+})
 
-describe('router configuration', () => {
-  beforeEach(() => {
-    jest.clearAllMocks()
+test('authLoader extracts the typed dashboard access data', async () => {
+  jest.mocked(getAuthTokens).mockResolvedValue({
+    accessToken: {
+      payload: {
+        username: 'fixture-user',
+        scope: 'aws.cognito.signin.user.admin',
+      },
+      toString: () => 'jwt-token',
+    },
   })
 
-  test('includes expected paths', () => {
-    const collectPaths = (routes: any[]): string[] =>
-      routes.reduce((acc: string[], route) => {
-        if (route.path) acc.push(route.path)
-        if (route.children) acc.push(...collectPaths(route.children))
-        return acc
-      }, [])
-
-    const paths = collectPaths(router.routes)
-    expect(paths).toEqual(
-      expect.arrayContaining([
-        Routes.ROOT,
-        Routes.AUTH,
-        RouteIds.LOGIN,
-        RouteIds.LOGOUT,
-        Routes.DASHBOARD,
-        Routes.NOT_FOUND,
-      ])
-    )
-    const rootRoute = router.routes.find((r) => r.id === RouteIds.ROOT)
-    expect(rootRoute).toBeTruthy()
+  await expect(authLoader()).resolves.toEqual({
+    jwtToken: 'jwt-token',
+    usernameFromClaims: 'fixture-user',
+    canFetchUserAttributes: true,
   })
+})
 
-  test('authLoader resolves typed auth data for protected routes', async () => {
-    mockGetJWT.mockResolvedValue('jwt-token')
+test.each([401, 403])(
+  'authLoader redirects authentication status %s to sign-in',
+  async (status) => {
+    jest.mocked(getAuthTokens).mockRejectedValue(new Response(null, { status }))
 
-    await expect(authLoader()).resolves.toEqual({ jwtToken: 'jwt-token' })
-  })
+    const result: unknown = await authLoader().catch((error: unknown) => error)
+    expect(result).toBeInstanceOf(Response)
+    const response = result as Response
+    expect(response.status).toBe(302)
+    expect(response.headers.get('Location')).toBe(Routes.AUTH_LOGIN)
+  }
+)
 
-  test(`authLoader redirects unauthenticated users to ${Routes.AUTH_LOGIN}`, async () => {
-    const unauthorized = new Response(null, { status: 401 })
-
-    mockGetJWT.mockRejectedValue(unauthorized)
-
-    const redirectResponse = await authLoader().catch((error: unknown) => error)
-    if (!(redirectResponse instanceof Response)) {
-      throw new Error('Expected a redirect response')
-    }
-    expect(redirectResponse.status).toBe(302)
-    expect(redirectResponse.headers.get('Location')).toBe(Routes.AUTH_LOGIN)
-  })
+test('lets a service failure reach the route error boundary', async () => {
+  const failure = new Error('Cognito service unavailable')
+  jest.mocked(getAuthTokens).mockRejectedValue(failure)
+  await expect(authLoader()).rejects.toBe(failure)
 })

@@ -8,18 +8,24 @@ import {
 } from '@firebase/rules-unit-testing'
 import {
   addDoc,
+  disableNetwork,
+  enableNetwork,
   collection,
   collectionGroup,
   deleteDoc,
   doc,
   getDoc,
   getDocs,
+  getDocsFromServer,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore'
+import { sendChatMessage } from './chatTransaction.ts'
 
 const projectId = 'demo-sinan-chat-tests'
 const rules = readFileSync('firestore.rules', 'utf8')
@@ -38,6 +44,38 @@ const seed = async (path, data) => {
     await setDoc(doc(context.firestore(), path), data)
   })
 }
+
+const commit = (
+  db,
+  {
+    uid = 'alice',
+    chatId = 'alice-chat',
+    messageId = 'first-message',
+    chat,
+    message = newMessage(),
+    session = {},
+    omitSession = false,
+  } = {}
+) => {
+  const batch = writeBatch(db)
+  if (chat) batch.set(doc(db, 'chats', chatId), chat)
+  batch.set(doc(db, 'chats', chatId, 'messages', messageId), message)
+  if (!omitSession) {
+    batch.set(doc(db, 'sessions', uid), {
+      createdAt: serverTimestamp(),
+      lastActive: serverTimestamp(),
+      chatId,
+      lastMessageId: messageId,
+      rateSlot: 0,
+      rate: { 0: serverTimestamp() },
+      ...session,
+    })
+  }
+  return batch.commit()
+}
+
+const send = (db, id, body = id, from = 'alice') =>
+  sendChatMessage(db, { id, body, from }, () => {})
 
 before(async () => {
   testEnv = await initializeTestEnvironment({
@@ -61,13 +99,17 @@ describe('Firestore security rules', () => {
         firebase: { sign_in_provider: 'anonymous' },
       })
       .firestore()
-    const chat = await assertSucceeds(
-      addDoc(collection(db, 'chats'), newChat('visitor'))
+    await assertSucceeds(
+      commit(db, {
+        uid: 'visitor',
+        chatId: 'visitor-chat',
+        chat: newChat('visitor'),
+        message: newMessage('Hello', 'visitor'),
+      })
     )
-    const message = await assertSucceeds(
-      addDoc(collection(chat, 'messages'), newMessage('Hello', 'visitor'))
+    const snapshot = await assertSucceeds(
+      getDoc(doc(db, 'chats/visitor-chat/messages/first-message'))
     )
-    const snapshot = await assertSucceeds(getDoc(message))
     assert.equal(snapshot.data().body, 'Hello')
     assert.ok(snapshot.data().createdAt)
   })
@@ -103,7 +145,7 @@ describe('Firestore security rules', () => {
   ]
   for (const [name, payload] of invalidChats) {
     test(`rejects a new chat with ${name}`, async () => {
-      await assertFails(addDoc(collection(authedDb('alice'), 'chats'), payload))
+      await assertFails(commit(authedDb('alice'), { chat: payload }))
     })
   }
 
@@ -124,12 +166,7 @@ describe('Firestore security rules', () => {
   for (const [name, payload] of invalidMessages) {
     test(`rejects a new message with ${name}`, async () => {
       await seed('chats/alice-chat', { userId: 'alice' })
-      await assertFails(
-        addDoc(
-          collection(authedDb('alice'), 'chats/alice-chat/messages'),
-          payload
-        )
-      )
+      await assertFails(commit(authedDb('alice'), { message: payload }))
     })
   }
 
@@ -139,16 +176,11 @@ describe('Firestore security rules', () => {
   ]) {
     test(`accepts exactly 4,096 UTF-8 bytes and rejects 4,097 (${name})`, async () => {
       await seed('chats/alice-chat', { userId: 'alice' })
-      const messages = collection(
-        authedDb('alice'),
-        'chats/alice-chat/messages'
-      )
-      const message = await assertSucceeds(
-        addDoc(messages, newMessage(atLimit))
-      )
-
+      const db = authedDb('alice')
+      await assertFails(commit(db, { message: newMessage(atLimit + 'a') }))
+      await assertSucceeds(commit(db, { message: newMessage(atLimit) }))
+      const message = doc(db, 'chats/alice-chat/messages/first-message')
       assert.equal((await assertSucceeds(getDoc(message))).data().body, atLimit)
-      await assertFails(addDoc(messages, newMessage(atLimit + 'a')))
     })
   }
 
@@ -161,18 +193,38 @@ describe('Firestore security rules', () => {
     )
   })
 
-  test('owner can read and write their own session', async () => {
+  test('session fields are exact, coupled to a send, and cannot be deleted', async () => {
     const db = authedDb('alice')
-    const sessionRef = doc(db, 'sessions/alice')
-
-    await assertSucceeds(
-      setDoc(
-        sessionRef,
-        { createdAt: serverTimestamp(), lastActive: serverTimestamp() },
-        { merge: true }
-      )
+    const session = doc(db, 'sessions/alice')
+    await assertSucceeds(getDoc(session))
+    await assertFails(
+      setDoc(session, {
+        createdAt: serverTimestamp(),
+        lastActive: serverTimestamp(),
+      })
     )
-    await assertSucceeds(getDoc(sessionRef))
+    for (const fields of [
+      { extra: true },
+      { createdAt: new Date(0) },
+      { lastActive: new Date(0) },
+      { rateSlot: 2 },
+      { rate: { 0: serverTimestamp(), 1: serverTimestamp() } },
+      { lastMessageId: 'unrelated-message' },
+    ]) {
+      await assertFails(commit(db, { chat: newChat('alice'), session: fields }))
+    }
+    await assertSucceeds(commit(db, { chat: newChat('alice') }))
+    const data = (await assertSucceeds(getDoc(session))).data()
+    assert.deepEqual(Object.keys(data).sort(), [
+      'chatId',
+      'createdAt',
+      'lastActive',
+      'lastMessageId',
+      'rate',
+      'rateSlot',
+    ])
+    await assertFails(deleteDoc(session))
+    await assertFails(updateDoc(session, { lastActive: serverTimestamp() }))
   })
 
   test('non-owner cannot read or write another session', async () => {
@@ -192,7 +244,8 @@ describe('Firestore security rules', () => {
     const db = authedDb('alice')
     const chatRef = doc(db, 'chats/alice-chat')
 
-    await assertSucceeds(setDoc(chatRef, newChat('alice')))
+    await assertFails(setDoc(chatRef, newChat('alice')))
+    await assertSucceeds(commit(db, { chat: newChat('alice') }))
     await assertSucceeds(getDoc(chatRef))
   })
 
@@ -200,7 +253,7 @@ describe('Firestore security rules', () => {
     const db = authedDb('alice')
     const chatRef = doc(db, 'chats/bob-chat')
 
-    await assertFails(setDoc(chatRef, newChat('bob')))
+    await assertFails(commit(db, { chatId: chatRef.id, chat: newChat('bob') }))
   })
 
   test('non-owner cannot read another chat', async () => {
@@ -235,7 +288,8 @@ describe('Firestore security rules', () => {
     const db = authedDb('alice')
     const messageRef = doc(db, 'chats/alice-chat/messages/message-1')
 
-    await assertSucceeds(setDoc(messageRef, newMessage()))
+    await assertFails(setDoc(messageRef, newMessage()))
+    await assertSucceeds(commit(db))
     await assertSucceeds(getDoc(messageRef))
   })
 
@@ -255,10 +309,7 @@ describe('Firestore security rules', () => {
     await seed('chats/alice-chat', { userId: 'alice' })
 
     await assertFails(
-      setDoc(
-        doc(authedDb('alice'), 'chats/alice-chat/messages/message-1'),
-        newMessage('Hello', 'bob')
-      )
+      commit(authedDb('alice'), { message: newMessage('Hello', 'bob') })
     )
   })
 
@@ -266,10 +317,10 @@ describe('Firestore security rules', () => {
     await seed('chats/alice-chat', { userId: 'alice' })
 
     await assertFails(
-      setDoc(
-        doc(authedDb('bob'), 'chats/alice-chat/messages/message-1'),
-        newMessage('Hello', 'bob')
-      )
+      commit(authedDb('bob'), {
+        uid: 'bob',
+        message: newMessage('Hello', 'bob'),
+      })
     )
   })
 
@@ -290,5 +341,122 @@ describe('Firestore security rules', () => {
       updateDoc(messageRef, { body: 'Edited', createdAt: serverTimestamp() })
     )
     await assertFails(deleteDoc(messageRef))
+  })
+  test('concurrent tabs create one canonical chat and retrying an acknowledged message writes once', async () => {
+    const first = authedDb('alice')
+    const second = authedDb('alice')
+    const body = '  <a>exact</a> &lt;\n   next line  '
+    const [chatId, otherId] = await Promise.all([
+      send(first, 'message-1', body),
+      send(second, 'message-2'),
+    ])
+    assert.equal(chatId, otherId)
+    assert.equal(await send(second, 'message-1', body), chatId)
+    const chats = await getDocs(
+      query(collection(first, 'chats'), where('userId', '==', 'alice'))
+    )
+    assert.equal(chats.size, 1)
+    const messages = await getDocs(
+      collection(first, 'chats', chatId, 'messages')
+    )
+    assert.deepEqual(
+      messages.docs.map((message) => [message.id, message.get('body')]),
+      [
+        ['message-1', body],
+        ['message-2', 'message-2'],
+      ]
+    )
+    const tracked = await getDoc(doc(first, 'sessions/alice'))
+    assert.equal(tracked.get('chatId'), chatId)
+    assert.equal(Object.keys(tracked.get('rate')).length, 2)
+  })
+
+  test('selects the newest owned legacy chat and preserves older split history while repairing a dangling pointer', async () => {
+    const db = authedDb('alice')
+    await seed('chats/old-chat', { userId: 'alice', createdAt: new Date(1) })
+    await seed('chats/latest-chat', { userId: 'alice', createdAt: new Date(2) })
+    await seed('chats/old-chat/messages/old-legacy', {
+      from: 'alice',
+      body: 'First conversation',
+      createdAt: new Date(1),
+    })
+    await seed('sessions/alice', {
+      chatId: 'missing-chat',
+      createdAt: new Date(1),
+      priorMetadata: { source: 'legacy' },
+    })
+    assert.equal(await send(db, 'incoming'), 'latest-chat')
+    assert.deepEqual(
+      (await getDoc(doc(db, 'sessions/alice'))).get('priorMetadata'),
+      { source: 'legacy' }
+    )
+    assert.equal(
+      (await getDoc(doc(db, 'sessions/alice'))).get('createdAt').toMillis(),
+      1
+    )
+    assert.equal(
+      (await getDoc(doc(db, 'chats/old-chat/messages/old-legacy'))).get('body'),
+      'First conversation'
+    )
+    await seed('chats/later-legacy', {
+      userId: 'alice',
+      createdAt: new Date(3),
+    })
+    assert.equal(await send(db, 'later-message'), 'latest-chat')
+  })
+
+  test('replaces a foreign legacy pointer without reading that chat', async () => {
+    const db = authedDb('alice')
+    await seed('chats/bob-chat', { userId: 'bob', createdAt: new Date(1) })
+    await seed('sessions/alice', { chatId: 'bob-chat', createdAt: new Date(1) })
+    await assertFails(getDoc(doc(db, 'chats/bob-chat')))
+    const chatId = await send(db, 'message-from-alice')
+    assert.notEqual(chatId, 'bob-chat')
+    assert.equal(
+      (await getDoc(doc(db, 'sessions/alice'))).get('chatId'),
+      chatId
+    )
+  })
+
+  test('does not send to nonempty cached legacy history while offline', async () => {
+    const db = authedDb('alice')
+    await seed('chats/cached-chat', { userId: 'alice', createdAt: new Date(1) })
+    const latestQuery = query(
+      collection(db, 'chats'),
+      where('userId', '==', 'alice'),
+      orderBy('createdAt', 'desc')
+    )
+    const cached = await getDocsFromServer(latestQuery)
+    assert.equal(cached.docs[0].id, 'cached-chat')
+    await seed('chats/server-chat', { userId: 'alice', createdAt: new Date(2) })
+    await disableNetwork(db)
+    try {
+      await assert.rejects(send(db, 'offline-message'), { code: 'unavailable' })
+    } finally {
+      await enableNetwork(db)
+    }
+    assert.equal(await send(db, 'offline-message'), 'server-chat')
+    assert.equal(
+      (await getDocs(collection(db, 'chats/cached-chat/messages'))).size,
+      0
+    )
+  })
+
+  test('enforces the five-message server-time budget and permits a send after the oldest slot expires', async () => {
+    const db = authedDb('alice')
+    const chatId = await send(db, 'message-0')
+    for (let slot = 1; slot < 5; slot++) await send(db, 'message-' + slot)
+    await assertFails(send(db, 'message-5'))
+    const session = (await getDoc(doc(db, 'sessions/alice'))).data()
+    await seed('sessions/alice', {
+      ...session,
+      rate: { ...session.rate, 0: new Date(0) },
+    })
+    await assertSucceeds(send(db, 'message-5'))
+    await assertFails(send(db, 'message-6'))
+    assert.equal(
+      (await getDocs(collection(db, 'chats', chatId, 'messages'))).size,
+      6
+    )
   })
 })

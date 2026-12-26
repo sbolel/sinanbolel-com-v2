@@ -5,14 +5,32 @@ service cloud.firestore {
       return data.keys().hasAll(fields) && data.keys().hasOnly(fields);
     }
 
-    // New chats store their Firebase owner and a server-assigned timestamp.
+    function validId(id) {
+      return id is string && id.matches('[A-Za-z0-9_-]{1,128}');
+    }
+
+    function chatPath(chatId) {
+      return /databases/$(database)/documents/chats/$(chatId);
+    }
+
+    function sessionPath(userId) {
+      return /databases/$(database)/documents/sessions/$(userId);
+    }
+
+    function messagePath(chatId, messageId) {
+      return /databases/$(database)/documents/chats/$(chatId)/messages/$(messageId);
+    }
+
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
     function isValidChat(data) {
       return hasExactFields(data, ['userId', 'createdAt'])
         && data.userId == request.auth.uid
         && data.createdAt == request.time;
     }
 
-    // Match the whitespace removed by JavaScript trim() in the chat composer.
     function isValidMessage(data) {
       return hasExactFields(data, ['body', 'from', 'createdAt'])
         && data.from == request.auth.uid
@@ -24,31 +42,85 @@ service cloud.firestore {
 
     function ownsChat(chatId) {
       return request.auth != null
-        && get(/databases/$(database)/documents/chats/$(chatId)).data.userId == request.auth.uid;
+        && get(chatPath(chatId)).data.userId == request.auth.uid;
     }
 
-    // Allow authenticated users to read and write only to their own session document
+    function maySetChatId(previous, next) {
+      return previous == next
+        || !validId(previous)
+        || !exists(chatPath(previous))
+        || get(chatPath(previous)).data.get('userId', null) != request.auth.uid;
+    }
+
+    // Each UID has five timestamp slots in a ring. A send updates one slot,
+    // which must be empty or at least 10 seconds old by the Firestore clock.
+    function isWithinSendRate(previous, next) {
+      let slots = ['0', '1', '2', '3', '4'];
+      let priorSlot = previous.get('rateSlot', -1);
+      let slot = priorSlot is int && priorSlot >= 0 && priorSlot < slots.size()
+        ? (priorSlot + 1) % slots.size()
+        : 0;
+      let key = slots[slot];
+      let priorRateValue = previous.get('rate', {});
+      let priorRate = priorRateValue is map ? priorRateValue : {};
+      let priorTime = priorRate.get(key, null);
+      return next.rateSlot is int && next.rateSlot == slot
+        && next.rate is map
+        && next.rate.keys().hasOnly(slots)
+        && next.rate.diff(priorRate).affectedKeys().hasOnly([key])
+        && next.rate[key] == request.time
+        && (priorTime == null
+          || (priorTime is timestamp && priorTime + duration.value(10, 's') <= request.time));
+    }
+
+    function isValidSession(previous, next) {
+      let previousCreatedAt = previous.get('createdAt', null);
+      let nextMessage = messagePath(next.chatId, next.lastMessageId);
+      let fields = ['createdAt', 'lastActive', 'chatId', 'lastMessageId', 'rateSlot', 'rate'];
+      return next.keys().hasAll(fields)
+        && next.diff(previous).affectedKeys().hasOnly(fields)
+        && validId(next.chatId) && validId(next.lastMessageId)
+        && next.createdAt == (previousCreatedAt is timestamp ? previousCreatedAt : request.time)
+        && next.lastActive == request.time
+        && maySetChatId(previous.get('chatId', null), next.chatId)
+        && isWithinSendRate(previous, next)
+        && getAfter(chatPath(next.chatId)).data.userId == request.auth.uid
+        && !exists(nextMessage)
+        && isValidMessage(getAfter(nextMessage).data);
+    }
+
     match /sessions/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow get: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidSession({}, request.resource.data);
+      allow update: if isOwner(userId) && isValidSession(resource.data, request.resource.data);
     }
 
-    // Allow authenticated users to create and read only their own chat documents
     match /chats/{chatId} {
-      allow create: if request.auth != null && isValidChat(request.resource.data);
-      allow read: if request.auth != null && resource.data.userId == request.auth.uid;
-      // Preserve chat history after creation.
-      allow update, delete: if false;
+      function currentSend() {
+        return getAfter(sessionPath(request.auth.uid)).data;
+      }
 
-      // Messages subcollection
+      allow create: if request.auth != null && validId(chatId)
+        && isValidChat(request.resource.data)
+        && currentSend().chatId == chatId
+        && currentSend().lastActive == request.time
+        && (!exists(sessionPath(request.auth.uid))
+          || get(sessionPath(request.auth.uid)).data.get('chatId', null) != chatId);
+      allow read: if request.auth != null && resource.data.userId == request.auth.uid;
+
       match /messages/{messageId} {
-        allow create: if ownsChat(chatId) && isValidMessage(request.resource.data);
+        allow create: if request.auth != null
+          && getAfter(chatPath(chatId)).data.userId == request.auth.uid
+          && currentSend().chatId == chatId
+          && currentSend().lastMessageId == messageId
+          && currentSend().lastActive == request.time
+          && (!exists(sessionPath(request.auth.uid))
+            || get(sessionPath(request.auth.uid)).data.get('lastMessageId', null) != messageId)
+          && isValidMessage(request.resource.data);
         allow read: if ownsChat(chatId);
-        // Keep messages immutable for the audit trail.
-        allow update, delete: if false;
       }
     }
 
-    // Deny access to all other documents
     match /{document=**} {
       allow read, write: if false;
     }

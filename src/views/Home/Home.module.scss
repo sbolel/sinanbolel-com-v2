@@ -4,60 +4,25 @@
 }
 
 .connections {
-  margin: 2.5rem 0 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: clamp(0.625rem, 2vw, 2rem);
+  margin-top: clamp(0.625rem, 4vh, 2.5rem);
   position: relative;
   z-index: 1;
 
-  a {
-    margin: .5rem 1rem;
-    overflow: visible;
-
-    :first-child {
-      margin-left: 0;
-    }
-
-    :last-child {
-      margin-right: 0;
-    }
+  a:focus-visible {
+    outline: 3px solid white;
+    outline-offset: 3px;
   }
 
-  @media screen and (max-width:375px) {
-    & a {
-      margin: .5rem .2rem;
+  @media (max-width: 430px) {
+    a:global(.md-button.md-fab),
+    a > :global(.md-font) {
+      width: clamp(3.25rem, 18vw, 4.125rem);
+      height: clamp(3.25rem, 18vw, 4.125rem);
+      line-height: clamp(3.25rem, 18vw, 4.125rem);
     }
-  }
-  @media screen and (min-width:376px) and (max-width:430px) {
-    & a {
-      margin: 0 .35rem;
-    }
-  }
-  @media screen and (min-width:431px) and (max-width:500px) {
-    & a {
-      margin: 0 .75rem;
-    }
-  }
-  @media screen and (min-width:501px) and (max-width:641px) {
-    & a {
-      margin: 0 .8rem;
-    }
-  }
-  @media screen and (min-width:640px) and (max-width:1024px) {
-    & a {
-      margin: 0 1rem;
-    }
-  }
-  @media screen and (min-width:1025px) {
-    & a {
-      margin: 0 1.5rem;
-    }
-  }
-  @media screen and (max-height:900px) and (min-height:601px){
-    margin-top: 1.5rem;
-  }
-  @media screen and (max-height:600px) and (min-height:421px){
-    margin-top: 1rem;
-  }
-  @media screen and (max-height:420px) {
-    margin-top: .5rem;
   }
 }

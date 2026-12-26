@@ -1,11 +1,11 @@
-import { BrowserRouter } from 'react-router'
+import { MemoryRouter } from 'react-router'
 import { render, screen } from '@testing-library/react'
 import { RouteNames, Routes } from '@/router/constants'
 import AppDrawerButtonList from '@/layouts/AppLayout/AppDrawerButtonList'
 
 test('renders the list of AppDrawerButton components', () => {
   render(<AppDrawerButtonList />, {
-    wrapper: (props) => <BrowserRouter {...props} />,
+    wrapper: (props) => <MemoryRouter initialEntries={['/app']} {...props} />,
   })
 
   const dashboardButton = screen.getByRole('link', {
@@ -13,4 +13,5 @@ test('renders the list of AppDrawerButton components', () => {
   })
   expect(dashboardButton).toBeInTheDocument()
   expect(dashboardButton).toHaveAttribute('href', Routes.DASHBOARD)
+  expect(dashboardButton).toHaveAttribute('aria-current', 'page')
 })

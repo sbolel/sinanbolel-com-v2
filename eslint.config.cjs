@@ -139,6 +139,15 @@ module.exports = defineConfig([
     },
   },
   {
+    files: ['scripts/**/*.mjs', 'src/firebase/*.emulator.test.mjs'],
+
+    languageOptions: {
+      globals: {
+        ...globals.node,
+      },
+    },
+  },
+  {
     files: ['**/*.test.ts', '**/*.test.tsx'],
 
     rules: {
@@ -180,6 +189,7 @@ module.exports = defineConfig([
     '**/coverage/',
     '**/build/',
     '**/dist/',
+    '**/storybook-static/',
     '**/public/',
   ]),
 ])

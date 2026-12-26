@@ -17,20 +17,20 @@ afterEach(() => {
 test('renders empty container when jwtToken is null', () => {
   ;(useAuthState as jest.Mock).mockReturnValue({ jwtToken: null })
   render(<HeaderAuthButton />, { wrapper: BrowserRouter })
-  const buttonContainer = screen.queryByRole('button')
+  const buttonContainer = screen.queryByRole('link')
   expect(buttonContainer).toBeNull()
 })
 
 test('renders login button when jwtToken is undefined', () => {
   ;(useAuthState as jest.Mock).mockReturnValue({ jwtToken: undefined })
   render(<HeaderAuthButton />, { wrapper: BrowserRouter })
-  const loginButton = screen.getByRole('button', { name: /login/i })
-  expect(loginButton).toBeInTheDocument()
+  const loginButton = screen.getByRole('link', { name: /login/i })
+  expect(loginButton).toHaveAttribute('href', '/auth/login')
 })
 
 test('renders logout button when jwtToken is defined', () => {
   ;(useAuthState as jest.Mock).mockReturnValue({ jwtToken: 'mockToken' })
   render(<HeaderAuthButton />, { wrapper: BrowserRouter })
-  const logoutButton = screen.getByRole('button', { name: /logout/i })
-  expect(logoutButton).toBeInTheDocument()
+  const logoutButton = screen.getByRole('link', { name: /logout/i })
+  expect(logoutButton).toHaveAttribute('href', '/auth/logout')
 })

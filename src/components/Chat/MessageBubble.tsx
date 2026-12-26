@@ -70,7 +70,7 @@ const MessageBubble: React.FC<MessageBubbleProps> = React.memo(
             elevation={0}
             {...bubbleProps}
             sx={{
-              bgcolor: isCurrentUser ? 'primary.light' : 'grey.100',
+              bgcolor: isCurrentUser ? 'grey.900' : 'grey.100',
               borderRadius: 2,
               minWidth: '60px',
               maxWidth: '100%', // Limit the bubble width to 100% of its container
@@ -84,11 +84,11 @@ const MessageBubble: React.FC<MessageBubbleProps> = React.memo(
             <Typography
               variant="body1"
               sx={{
-                color: isCurrentUser ? 'common.white' : 'text.primary',
+                color: isCurrentUser ? 'common.white' : 'grey.900',
                 py: 1,
                 px: 2.33,
                 width: 'fit-content',
-                wordBreak: 'break-word',
+                whiteSpace: 'pre-wrap',
                 overflowWrap: 'break-word',
                 letterSpacing: '0.5px',
                 fontSize: {

@@ -1,435 +1,281 @@
-import React, {
-  useContext,
-  useRef,
-  useCallback,
-  useReducer,
-  useMemo,
-  useEffect,
-  useLayoutEffect,
-} from 'react'
-import { createChat, addMessageToChat } from '@/firebase/firestore'
-import DOMPurify from 'dompurify'
-import Box from '@mui/material/Box'
-import TextField from '@mui/material/TextField'
-import List from '@mui/material/List'
-import Paper from '@mui/material/Paper'
-import Typography from '@mui/material/Typography'
-import IconButton from '@mui/material/IconButton'
+import { useId, useRef, useState } from 'react'
 import Alert from '@mui/material/Alert'
+import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import IconButton from '@mui/material/IconButton'
+import List from '@mui/material/List'
+import MenuItem from '@mui/material/MenuItem'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
 import SendIcon from '@mui/icons-material/Send'
-import CloseIcon from '@mui/icons-material/Close'
-import { ChatContext } from '@/contexts/ChatContext'
-import MessageBubble from '@/components/Chat/MessageBubble'
+import MessageBubble from './MessageBubble'
 import useAutoScroll from '@/hooks/useAutoScroll'
-import { logFirebaseError } from '@/firebase/errors'
-import { MAX_CHAT_MESSAGE_BYTES } from '@/types/chat'
+import useChatMessages from '@/hooks/useChatMessages'
+import useFirebaseAuth from '@/hooks/useFirebaseAuth'
+import useUserChats from '@/hooks/useUserChats'
+import { useChatDraft } from '@/firebase/chatDraft'
 
-interface ChatProps {
-  onClose?: () => void
-}
-
-const headerStyles = {
-  display: 'flex',
-  alignItems: 'center',
-  p: 2,
-  bgcolor: 'primary.main',
-  color: 'white',
-  position: 'relative',
-}
-
-const messageListStyles = {
-  flexGrow: 1,
-  overflow: 'auto',
-  mb: 0.5,
-  p: 1,
-}
-
-const captionStyles = {
-  position: 'sticky',
-  bottom: 16,
-  left: '50%',
-  transform: 'translateX(-50%)',
-  width: 'fit-content',
-  padding: '8px 16px',
-  backgroundColor: 'success.light',
-  color: 'success.contrastText',
-  borderRadius: 2,
-  zIndex: 1,
-}
-
-const visuallyHiddenStyles = {
-  position: 'absolute',
-  width: 1,
-  height: 1,
-  padding: 0,
-  margin: -1,
-  overflow: 'hidden',
-  clip: 'rect(0, 0, 0, 0)',
-  whiteSpace: 'nowrap',
-  border: 0,
-}
-
-type ChatComponentState = {
-  ownerId: string | null
-  newMessage: string
-  error: string | null
-  pendingSend: symbol | null
-}
-
-type ChatComponentAction =
-  | { type: 'CHANGE_OWNER'; ownerId: string | null }
-  | { type: 'SET_MESSAGE'; message: string }
-  | { type: 'SHOW_ERROR'; error: string | null }
-  | { type: 'START_SEND'; request: symbol }
-  | { type: 'FINISH_SEND'; request: symbol; error: string | null }
-
-const chatReducer = (
-  state: ChatComponentState,
-  action: ChatComponentAction
-): ChatComponentState => {
-  switch (action.type) {
-    case 'CHANGE_OWNER':
-      return {
-        ...state,
-        ownerId: action.ownerId,
-        error: null,
-        pendingSend: null,
-      }
-    case 'SET_MESSAGE':
-      return { ...state, newMessage: action.message }
-    case 'SHOW_ERROR':
-      return { ...state, error: action.error }
-    case 'START_SEND':
-      return { ...state, pendingSend: action.request, error: null }
-    case 'FINISH_SEND':
-      if (state.pendingSend !== action.request) return state
-      return {
-        ...state,
-        pendingSend: null,
-        newMessage: action.error === null ? '' : state.newMessage,
-        error: action.error,
-      }
+const AuthError = ({ code }: { code: string }) => {
+  switch (code) {
+    case 'chat/signup-lock':
+      return (
+        <>
+          Chat needs cross-tab support. Open this site over HTTPS in a browser
+          with Web Locks enabled.
+        </>
+      )
+    case 'chat/signup-offline':
+      return <>Check your connection and try starting chat again.</>
+    case 'chat/signup-storage':
+      return (
+        <>
+          Chat needs browser storage to keep this conversation available. Allow
+          site storage and reload this page.
+        </>
+      )
+    case 'chat/signup-unconfirmed':
+      return (
+        <>
+          Chat could not confirm your saved identity. Check your connection and
+          site storage, then try again. If it still cannot be restored, clearing
+          site data lets you start a new conversation and removes access to your
+          previous conversations in this browser.
+        </>
+      )
+    default:
+      return <>Could not connect to chat. Please try again.</>
   }
 }
 
-const Chat: React.FC<ChatProps> = ({ onClose }) => {
-  const { state, dispatch, auth, history, messageStatus } =
-    useContext(ChatContext)
-  const ownerId = auth.status === 'ready' ? (auth.user?.uid ?? null) : null
-  const submission = useRef<symbol | null>(null)
-  const captionTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  const [chatState, chatDispatch] = useReducer(chatReducer, {
-    ownerId,
-    newMessage: '',
-    error: null,
-    pendingSend: null,
-  })
-  if (chatState.ownerId !== ownerId) {
-    chatDispatch({ type: 'CHANGE_OWNER', ownerId })
-  }
-  const isSending = chatState.pendingSend !== null
-
-  const messagesEndRef = useRef<HTMLDivElement>(
-    null
-  ) as React.RefObject<HTMLDivElement>
-  const textFieldRef = useRef<HTMLInputElement>(null)
-  useAutoScroll(state.messages, messagesEndRef)
-
-  const canSend =
-    ownerId !== null &&
-    history.status === 'ready' &&
-    (messageStatus.status === 'ready' || messageStatus.status === 'idle')
-
-  const clearCaptionTimer = useCallback(() => {
-    if (captionTimer.current !== null) {
-      clearTimeout(captionTimer.current)
-      captionTimer.current = null
-    }
-  }, [])
-
-  useLayoutEffect(() => {
-    return () => {
-      submission.current = null
-      clearCaptionTimer()
-      dispatch({ type: 'SHOW_CAPTION', payload: false })
-    }
-  }, [ownerId, dispatch, clearCaptionTimer])
-
-  // Focus management - focus text field when chat opens
-  useEffect(() => {
-    const timer = setTimeout(() => textFieldRef.current?.focus(), 100)
-    return () => clearTimeout(timer)
-  }, [])
-
-  const isCurrentUser = useCallback(
-    (userId: string) => userId === ownerId,
-    [ownerId]
-  )
-
-  const textInputIsEmpty = !chatState.newMessage.trim()
-
-  // Handle text input changes
-  const handleMessageChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      chatDispatch({ type: 'SET_MESSAGE', message: e.target.value })
-    },
-    []
-  )
-
-  // Clear error handler
-  const handleClearError = useCallback(() => {
-    chatDispatch({ type: 'SHOW_ERROR', error: null })
-  }, [])
-
-  const handleSubmit = useCallback(
-    async (e: React.FormEvent) => {
-      e.preventDefault()
-      if (submission.current !== null || !canSend || ownerId === null) return
-      const trimmedMessage = chatState.newMessage.trim()
-      if (trimmedMessage === '') return
-      const body = DOMPurify.sanitize(trimmedMessage, {
-        RETURN_DOM_FRAGMENT: true,
-      })?.textContent?.trim()
-      if (!body) {
-        chatDispatch({
-          type: 'SHOW_ERROR',
-          error: 'Please enter a message before sending.',
-        })
-        return
-      }
-      if (new TextEncoder().encode(body).byteLength > MAX_CHAT_MESSAGE_BYTES) {
-        chatDispatch({
-          type: 'SHOW_ERROR',
-          error: `Message is too long. Shorten it to ${MAX_CHAT_MESSAGE_BYTES.toLocaleString('en-US')} bytes or less.`,
-        })
-        return
-      }
-
-      const request = Symbol()
-      submission.current = request
-      chatDispatch({ type: 'START_SEND', request })
-      clearCaptionTimer()
-      dispatch({ type: 'SHOW_CAPTION', payload: false })
-
-      const finish = (error: string | null) => {
-        if (submission.current !== request) return false
-        submission.current = null
-        chatDispatch({ type: 'FINISH_SEND', request, error })
-        return true
-      }
-
-      try {
-        const messageData = {
-          body,
-          from: ownerId,
-        }
-
-        let chatId = state.chatId
-        if (!chatId) {
-          chatId = await createChat(ownerId)
-          if (!chatId)
-            throw Object.assign(
-              new Error('Chat creation did not return an ID'),
-              { code: 'chat/missing-id' }
-            )
-          dispatch({ type: 'SET_CHAT_ID', payload: chatId })
-        }
-        await addMessageToChat(chatId, messageData)
-      } catch (error) {
-        if (finish('Failed to send message. Please try again.')) {
-          logFirebaseError('send-chat-message', error)
-        }
-        return
-      }
-
-      if (!finish(null)) return
-      dispatch({ type: 'SHOW_CAPTION', payload: true })
-      captionTimer.current = setTimeout(() => {
-        captionTimer.current = null
-        dispatch({ type: 'SHOW_CAPTION', payload: false })
-      }, 3000)
-    },
-    [
-      chatState.newMessage,
-      ownerId,
-      state.chatId,
-      dispatch,
-      canSend,
-      clearCaptionTimer,
-    ]
-  )
+function Messages({ chatId, ownerId }: { chatId: string; ownerId: string }) {
+  const page = useChatMessages(chatId)
+  const endRef = useRef<HTMLDivElement>(null)
+  useAutoScroll(page.messages.at(-1)?.id, endRef)
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <Typography id="chat-dialog-description" sx={visuallyHiddenStyles}>
-        Send a message to Sinan using the chat input and send button.
-      </Typography>
-      <Box sx={headerStyles}>
-        <Typography
-          id="chat-dialog-title"
-          variant="h6"
-          component="div"
-          sx={{
-            color: 'white',
-            margin: '0 auto',
-            textAlign: 'center',
-          }}
+    <Box sx={{ overflowY: 'auto', p: 2, minHeight: 80, flex: 1 }}>
+      {page.hasMore && (
+        <Button
+          onClick={() => void page.loadMore()}
+          disabled={page.pageStatus === 'loading'}
         >
-          Chat with Sinan
-        </Typography>
-        {onClose && (
-          <IconButton
-            onClick={onClose}
-            color="inherit"
-            aria-label="close chat dialog"
-            size="small"
-            sx={{
-              position: 'absolute',
-              right: 8,
-              top: '50%',
-              transform: 'translateY(-50%)',
-            }}
-          >
-            <CloseIcon />
-          </IconButton>
-        )}
-      </Box>
-      <Box sx={messageListStyles}>
-        {useMemo(
-          () => (
-            <List sx={{ overflow: 'auto' }}>
-              {state.messages.map((msg, index) => (
-                <MessageBubble
-                  key={index}
-                  message={msg}
-                  isCurrentUser={isCurrentUser(msg.from)}
-                />
-              ))}
-              {state.showCaption && (
-                <Paper elevation={3} sx={captionStyles}>
-                  <Typography variant="body2">
-                    Your message has been sent
-                  </Typography>
-                </Paper>
-              )}
-              <div ref={messagesEndRef} />
-            </List>
-          ),
-          [state.messages, state.showCaption, isCurrentUser]
-        )}
-      </Box>
-      {auth.status === 'initializing' && (
-        <Typography role="status" sx={{ px: 2 }}>
-          Connecting to chat...
-        </Typography>
+          {page.pageStatus === 'loading'
+            ? 'Loading earlier messages…'
+            : 'Load earlier messages'}
+        </Button>
       )}
-      {auth.status === 'ready' && history.status === 'loading' && (
-        <Typography role="status" sx={{ px: 2 }}>
-          Loading your conversation...
-        </Typography>
+      {page.pageStatus === 'error' && (
+        <Alert severity="error">
+          Could not load earlier messages. Please try again.
+        </Alert>
       )}
-      {messageStatus.status === 'loading' && (
-        <Typography role="status" sx={{ px: 2 }}>
-          Loading messages...
-        </Typography>
+      {page.status === 'loading' && (
+        <Typography role="status">Loading messages…</Typography>
       )}
-      {auth.status === 'error' && (
+      {page.status === 'error' && (
         <Alert
           severity="error"
-          action={
-            <Button color="inherit" onClick={auth.retry}>
-              Retry
-            </Button>
-          }
+          action={<Button onClick={page.retry}>Retry</Button>}
         >
-          Could not connect to chat. Please try again.
+          Could not load messages. Check your connection and try again.
         </Alert>
       )}
-      {history.status === 'error' && (
-        <Alert
-          severity="error"
-          action={
-            <Button color="inherit" onClick={history.retry}>
-              Retry
-            </Button>
-          }
-        >
-          Could not load your conversation. Please try again.
-        </Alert>
-      )}
-      {messageStatus.status === 'error' && (
-        <Alert
-          severity="error"
-          action={
-            <Button color="inherit" onClick={messageStatus.retry}>
-              Retry
-            </Button>
-          }
-        >
-          Could not load messages. Please try again.
-        </Alert>
-      )}
-      {chatState.error && (
-        <Alert severity="error" onClose={handleClearError}>
-          {chatState.error}
-        </Alert>
-      )}
-      <form
-        onSubmit={handleSubmit}
-        aria-busy={isSending}
-        style={{ display: 'flex', padding: '16px' }}
-      >
-        <TextField
-          fullWidth
-          multiline
-          minRows={1}
-          maxRows={5}
-          value={chatState.newMessage}
-          disabled={isSending}
-          onChange={handleMessageChange}
-          placeholder="Type a message"
-          variant="outlined"
-          size="medium"
-          inputRef={textFieldRef}
-          slotProps={{
-            htmlInput: {
-              'aria-label': 'Message input',
-            },
-            input: {
-              sx: {
-                padding: '8px',
-                paddingRight: '48px',
-              },
-              endAdornment: (
-                <Box
-                  sx={{
-                    position: 'absolute',
-                    right: 12,
-                    bottom: -2,
-                  }}
-                >
-                  <IconButton
-                    type="submit"
-                    color="primary"
-                    aria-label="send message"
-                    edge="end"
-                    disabled={textInputIsEmpty || !canSend || isSending}
-                    sx={{
-                      transform: 'rotate(-90deg)',
-                    }}
-                  >
-                    <SendIcon />
-                  </IconButton>
-                </Box>
-              ),
-            },
-          }}
-        />
-      </form>
+      <List aria-label="Messages">
+        {page.messages.map((message) => (
+          <Box component="li" key={message.id}>
+            <MessageBubble
+              message={message}
+              isCurrentUser={ownerId === message.from}
+            />
+          </Box>
+        ))}
+      </List>
+      <div ref={endRef} />
     </Box>
   )
 }
 
-export default React.memo(Chat)
+function Conversation({ ownerId }: { ownerId: string }) {
+  const history = useUserChats(ownerId)
+  const draft = useChatDraft(ownerId)
+  const [archive, setArchive] = useState('')
+  const archiveLabel = useId()
+  const current = history.conversationId
+  const earlier = history.rows.filter((chat) => chat.id !== current)
+  const selectedArchive = earlier.some((chat) => chat.id === archive)
+    ? archive
+    : ''
+  const visible = selectedArchive || current
+  const isSending = draft.status === 'sending'
+
+  return (
+    <Box
+      sx={{
+        display: 'flex',
+        flexDirection: 'column',
+        overflowX: 'hidden',
+        overflowY: 'auto',
+      }}
+    >
+      {history.status === 'loading' && (
+        <Typography role="status" sx={{ p: 2 }}>
+          Loading your conversation…
+        </Typography>
+      )}
+      {history.status === 'error' && (
+        <Alert
+          severity="error"
+          action={<Button onClick={history.retry}>Retry</Button>}
+        >
+          Could not confirm your conversation. Check your connection and try
+          again.
+        </Alert>
+      )}
+      {earlier.length > 0 && (
+        <Box sx={{ px: 2, pt: 2 }}>
+          <TextField
+            id={archiveLabel}
+            select
+            fullWidth
+            label="Conversation"
+            value={selectedArchive}
+            size="small"
+            onChange={(event) => setArchive(event.target.value)}
+          >
+            <MenuItem value="">Current conversation</MenuItem>
+            {earlier.map((chat, index) => (
+              <MenuItem key={chat.id} value={chat.id}>
+                Earlier conversation {index + 1}
+              </MenuItem>
+            ))}
+          </TextField>
+          {history.hasMore && (
+            <Button
+              onClick={() => void history.loadMore()}
+              disabled={history.pageStatus === 'loading'}
+            >
+              {history.pageStatus === 'loading'
+                ? 'Loading earlier conversations…'
+                : 'Load earlier conversations'}
+            </Button>
+          )}
+          {history.pageStatus === 'error' && (
+            <Alert severity="error">
+              Could not load earlier conversations. Please try again.
+            </Alert>
+          )}
+        </Box>
+      )}
+      {visible && <Messages key={visible} chatId={visible} ownerId={ownerId} />}
+      {draft.error && (
+        <Alert severity="error" sx={{ mx: 2 }}>
+          {draft.error}
+        </Alert>
+      )}
+      <Typography role="status" sx={{ px: 2, color: 'text.primary' }}>
+        {isSending
+          ? 'Sending your message…'
+          : draft.status === 'sent'
+            ? 'Your message has been sent.'
+            : ''}
+      </Typography>
+      {!selectedArchive && (
+        <Box
+          component="form"
+          aria-busy={isSending}
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (history.status === 'ready') draft.submit()
+          }}
+          sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 2 }}
+        >
+          <TextField
+            fullWidth
+            multiline
+            minRows={1}
+            maxRows={5}
+            value={draft.body}
+            disabled={isSending}
+            onChange={(event) => draft.update(event.target.value)}
+            placeholder="Type a message"
+            slotProps={{ htmlInput: { 'aria-label': 'Message input' } }}
+          />
+          <IconButton
+            type="submit"
+            color="primary"
+            aria-label="Send message"
+            disabled={
+              !draft.body.trim() || history.status !== 'ready' || isSending
+            }
+          >
+            <SendIcon />
+          </IconButton>
+        </Box>
+      )}
+    </Box>
+  )
+}
+
+export default function Chat({ onClose }: { onClose: () => void }) {
+  const auth = useFirebaseAuth()
+  const disclosure = useId()
+  if (auth.status === 'ready')
+    return <Conversation key={auth.user.uid} ownerId={auth.user.uid} />
+  if (auth.status === 'initializing' || auth.status === 'connecting') {
+    return (
+      <Typography role="status" sx={{ p: 2 }}>
+        {auth.status === 'initializing'
+          ? 'Checking for an existing chat…'
+          : 'Connecting to chat…'}
+      </Typography>
+    )
+  }
+  if (
+    auth.status === 'restore-error' ||
+    (auth.status === 'error' && auth.error === 'chat/signup-storage')
+  ) {
+    return (
+      <Box sx={{ p: 2 }}>
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {auth.status === 'restore-error' ? (
+            'Could not restore chat. Reload the page to try again.'
+          ) : (
+            <AuthError code={auth.error} />
+          )}
+        </Alert>
+        <Button onClick={() => window.location.reload()}>Reload page</Button>
+      </Box>
+    )
+  }
+  if (auth.status === 'error' && auth.error === 'chat/signup-lock') {
+    return (
+      <Alert severity="error" sx={{ m: 2 }}>
+        <AuthError code={auth.error} />
+      </Alert>
+    )
+  }
+  return (
+    <Box sx={{ p: 2 }}>
+      {auth.status === 'error' && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          <AuthError code={auth.error} />
+        </Alert>
+      )}
+      <Typography id={disclosure} sx={{ mb: 2 }}>
+        Starting chat creates an anonymous Firebase identity in this browser.
+        Messages you send are stored with that identity so you can return to
+        your conversation.
+      </Typography>
+      <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end' }}>
+        <Button onClick={onClose}>Not now</Button>
+        <Button
+          variant="contained"
+          aria-describedby={disclosure}
+          onClick={auth.connect}
+        >
+          {auth.status === 'error' ? 'Retry starting chat' : 'Start chat'}
+        </Button>
+      </Box>
+    </Box>
+  )
+}

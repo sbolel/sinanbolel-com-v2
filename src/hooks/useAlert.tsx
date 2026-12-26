@@ -91,12 +91,14 @@ export type AlertProviderProps = {
 // Custom hook to manage timeout
 const useAlertTimeout = () => {
   // Store and manage timeout ID
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null)
+  const timeoutRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(
+    null
+  )
 
   // Clear existing timeout
   const clearTimeout = useCallback(() => {
-    if (timeoutRef.current) {
-      global.clearTimeout(timeoutRef.current)
+    if (timeoutRef.current !== null) {
+      globalThis.clearTimeout(timeoutRef.current)
       timeoutRef.current = null
     }
   }, [])
@@ -106,7 +108,7 @@ const useAlertTimeout = () => {
     (callback: () => void, delay: number) => {
       // Clear any existing timeout first
       clearTimeout()
-      timeoutRef.current = global.setTimeout(callback, delay)
+      timeoutRef.current = globalThis.setTimeout(callback, delay)
     },
     [clearTimeout]
   )
@@ -167,10 +169,13 @@ export const AlertProvider = ({
 
       if (autoHide) {
         setTimeout(clearAlert, timeout)
+      } else {
+        clearTimeout()
       }
     },
     [
       clearAlert,
+      clearTimeout,
       contextOverrides,
       isControlled,
       state.message,
@@ -186,12 +191,13 @@ export const AlertProvider = ({
         contextOverrides.setData?.(values)
       }
 
+      clearTimeout()
       dispatch({
         type: 'SET_DATA',
         payload: values,
       })
     },
-    [contextOverrides, isControlled]
+    [clearTimeout, contextOverrides, isControlled]
   )
 
   // Memoize context value

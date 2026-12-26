@@ -1,419 +1,210 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import DOMPurify from 'dompurify'
 import { Timestamp } from 'firebase/firestore'
-import { useCallback, useReducer } from 'react'
+import type { User } from 'firebase/auth'
+import { auth } from '@/firebase'
 import Chat from './Chat'
 import MessageBubble from './MessageBubble'
-import {
-  ChatContext,
-  chatReducer,
-  type ChatContextProps,
-  type ChatState,
-} from '@/contexts/ChatContext'
-import { createChat, addMessageToChat } from '@/firebase/firestore'
+import useFirebaseAuth from '@/hooks/useFirebaseAuth'
+import useUserChats from '@/hooks/useUserChats'
+import { sendMessage, createMessageId } from '@/firebase/firestore'
 
-jest.mock('@/firebase/firestore', () => ({
-  createChat: jest.fn(),
-  addMessageToChat: jest.fn(),
+let mockUser: Pick<User, 'uid'> | null
+let mockOwnerChanged: (user: Pick<User, 'uid'> | null) => void
+jest.mock('@/firebase/auth', () => ({
+  restoredChatUser: () => mockUser,
 }))
-jest.mock('@/hooks/useAutoScroll')
+jest.mock('@/firebase/firestore', () => ({
+  createMessageId: jest.fn(() => 'test-message-id'),
+  sendMessage: jest.fn(),
+}))
+jest.mock('@/hooks/useFirebaseAuth')
+jest.mock('@/hooks/useUserChats')
+jest.mock('@/hooks/useChatMessages')
 
-const mockCreate = createChat as jest.Mock
-const mockAdd = addMessageToChat as jest.Mock
-const state: ChatState = { messages: [], chatId: null, showCaption: false }
-const readyRead = { status: 'ready' as const, error: null, retry: jest.fn() }
-const connected: ChatContextProps['auth'] = {
-  user: { uid: 'owner' } as any,
+const mockAuth = jest.mocked(useFirebaseAuth)
+const mockHistory = jest.mocked(useUserChats)
+const mockSend = jest.mocked(sendMessage)
+const connect = jest.fn()
+const close = jest.fn()
+const readyHistory: ReturnType<typeof useUserChats> = {
+  rows: [],
+  conversationId: null,
   status: 'ready',
   error: null,
   retry: jest.fn(),
+  hasMore: false,
+  loadMore: jest.fn(),
+  pageStatus: 'idle',
 }
-let dispatchSpy: jest.Mock
-let log: jest.SpyInstance
 
-function Harness({
-  overrides = {},
-  show = true,
-}: {
-  overrides?: Partial<ChatContextProps>
-  show?: boolean
-}) {
-  const [chatState, reduce] = useReducer(chatReducer, overrides.state ?? state)
-  const dispatch = useCallback((action: any) => {
-    dispatchSpy(action)
-    reduce(action)
-  }, [])
-  return (
-    <ChatContext.Provider
-      value={{
-        dispatch,
-        auth: connected,
-        history: readyRead,
-        messageStatus: readyRead,
-        ...overrides,
-        state: chatState,
-      }}
-    >
-      <output data-testid="chat-id">{chatState.chatId}</output>
-      {show && <Chat />}
-    </ChatContext.Provider>
+function changeOwner(uid: string | null) {
+  mockUser = uid ? { uid } : null
+  mockOwnerChanged?.(mockUser)
+  mockAuth.mockReturnValue(
+    uid
+      ? { user: mockUser as User, status: 'ready', connect }
+      : { user: null, status: 'consent', connect }
   )
 }
-const submit = () =>
-  fireEvent.submit(screen.getByRole('textbox').closest('form')!)
+
+const input = () => screen.getByRole('textbox', { name: 'Message input' })
+const send = () =>
+  fireEvent.click(screen.getByRole('button', { name: 'Send message' }))
+
 beforeEach(() => {
-  dispatchSpy = jest.fn()
-  mockCreate.mockResolvedValue('new-chat')
-  mockAdd.mockResolvedValue(undefined)
-  log = jest.spyOn(console, 'error').mockImplementation(() => {})
+  jest.clearAllMocks()
+  jest.mocked(auth.onAuthStateChanged).mockImplementation((callback) => {
+    mockOwnerChanged = callback as typeof mockOwnerChanged
+    return () => {}
+  })
+  jest.mocked(createMessageId).mockReturnValue('test-message-id')
+  mockSend.mockResolvedValue('chat-id')
+  mockHistory.mockReturnValue(readyHistory)
+  changeOwner('owner')
 })
-afterEach(() => jest.restoreAllMocks())
 
-test('creates a conversation and clears the draft only after confirmed delivery', async () => {
-  let confirm!: () => void
-  mockAdd.mockReturnValue(
-    new Promise<void>((resolve) => {
+afterEach(() => {
+  changeOwner(null)
+  jest.restoreAllMocks()
+})
+
+test('only an explicit Start chat action starts a new identity', () => {
+  changeOwner(null)
+  render(<Chat onClose={close} />)
+  expect(connect).not.toHaveBeenCalled()
+  expect(mockHistory).not.toHaveBeenCalled()
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  const start = screen.getByRole('button', { name: 'Start chat' })
+  expect(start).toHaveAccessibleDescription(
+    /messages you send are stored with that identity/i
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
+  expect(close).toHaveBeenCalledTimes(1)
+  expect(connect).not.toHaveBeenCalled()
+  fireEvent.click(start)
+  expect(connect).toHaveBeenCalledTimes(1)
+})
+
+test('preserves a pending send across close and reopen and prevents a duplicate submit', async () => {
+  let confirm!: (chatId: string) => void
+  mockSend.mockReturnValueOnce(
+    new Promise((resolve) => {
       confirm = resolve
     })
   )
-  render(<Harness />)
-  await userEvent.type(screen.getByRole('textbox'), 'Hello')
-  act(submit)
-  await waitFor(() => expect(mockAdd).toHaveBeenCalled())
-  expect(mockCreate).toHaveBeenCalledWith('owner')
-  expect(screen.getByRole('textbox')).toHaveValue('Hello')
-  expect(screen.getByRole('textbox')).toBeDisabled()
-  expect(
-    screen.queryByText('Your message has been sent')
-  ).not.toBeInTheDocument()
-  await act(async () => confirm())
-  expect(screen.getByRole('textbox')).toHaveValue('')
-  expect(screen.getByText('Your message has been sent')).toBeInTheDocument()
-})
-
-test('uses an existing conversation', async () => {
-  render(<Harness overrides={{ state: { ...state, chatId: 'existing' } }} />)
-  await userEvent.type(screen.getByRole('textbox'), 'Hello')
-  act(submit)
-  await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''))
-  expect(mockCreate).not.toHaveBeenCalled()
-  expect(mockAdd).toHaveBeenCalledWith('existing', {
-    body: 'Hello',
+  const open = render(<Chat onClose={close} />)
+  const body = '  <script>alert(1)</script> &lt;\n  second line  '
+  fireEvent.change(input(), { target: { value: body } })
+  send()
+  expect(mockSend).toHaveBeenCalledWith({
+    id: 'test-message-id',
     from: 'owner',
+    body,
   })
+  expect(screen.getByRole('status')).toHaveTextContent('Sending your message')
+  open.unmount()
+
+  render(<Chat onClose={close} />)
+  expect(input()).toHaveValue(body)
+  expect(input()).toBeDisabled()
+  send()
+  expect(mockSend).toHaveBeenCalledTimes(1)
+  await act(async () => confirm('chat-id'))
+  expect(input()).toHaveValue('')
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'Your message has been sent.'
+  )
 })
 
-test('retains the draft and created chat ID after failure, then reuses it on retry', async () => {
-  mockAdd.mockRejectedValueOnce({
-    code: 'permission-denied',
-    message: 'private',
-  })
-  render(<Harness />)
-  await userEvent.type(screen.getByRole('textbox'), 'Retry me')
-  act(submit)
-  await screen.findByText('Failed to send message. Please try again.')
-  expect(screen.getByRole('textbox')).toHaveValue('Retry me')
-  expect(screen.getByTestId('chat-id')).toHaveTextContent('new-chat')
-  expect(
-    screen.queryByText('Your message has been sent')
-  ).not.toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: /send message/i }))
-  await waitFor(() => expect(screen.getByRole('textbox')).toHaveValue(''))
-  expect(mockCreate).toHaveBeenCalledTimes(1)
-  expect(mockAdd).toHaveBeenLastCalledWith('new-chat', {
-    body: 'Retry me',
-    from: 'owner',
-  })
-  expect(
-    screen.queryByText('Failed to send message. Please try again.')
-  ).not.toBeInTheDocument()
-  expect(log).toHaveBeenCalledWith('send-chat-message', 'permission-denied')
+test('retries with the same id after an ambiguous acknowledgement', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {})
+  mockSend.mockRejectedValueOnce({ code: 'unavailable' })
+  render(<Chat onClose={close} />)
+  fireEvent.change(input(), { target: { value: 'This is my draft.' } })
+  send()
+  await screen.findByRole('alert')
+  expect(input()).toHaveValue('This is my draft.')
+  send()
+  await waitFor(() => expect(input()).toHaveValue(''))
+  expect(createMessageId).toHaveBeenCalledTimes(1)
+  expect(mockSend).toHaveBeenCalledTimes(2)
+  expect(mockSend.mock.calls[0]).toEqual(mockSend.mock.calls[1])
 })
 
-test.each([undefined, ''])(
-  'missing chat ID never reports success: %p',
-  async (id) => {
-    mockCreate.mockResolvedValue(id)
-    render(<Harness />)
-    await userEvent.type(screen.getByRole('textbox'), 'Keep me')
-    act(submit)
-    await screen.findByText('Failed to send message. Please try again.')
-    expect(mockAdd).not.toHaveBeenCalled()
-    expect(screen.getByRole('textbox')).toHaveValue('Keep me')
-    expect(
-      screen.queryByText('Your message has been sent')
-    ).not.toBeInTheDocument()
-  }
-)
-
-test('a synchronous submission guard prevents duplicate writes', async () => {
-  let confirm!: () => void
-  mockAdd.mockReturnValue(
-    new Promise<void>((resolve) => {
+test('discards private drafts and pending feedback after a change of UID', async () => {
+  let confirm!: (chatId: string) => void
+  mockSend.mockReturnValueOnce(
+    new Promise((resolve) => {
       confirm = resolve
     })
   )
-  render(<Harness />)
-  await userEvent.type(screen.getByRole('textbox'), 'Once')
-  act(() => {
-    submit()
-    submit()
-  })
-  await waitFor(() => expect(mockAdd).toHaveBeenCalledTimes(1))
-  expect(mockCreate).toHaveBeenCalledTimes(1)
-  await act(async () => confirm())
-})
-
-test('rejects content that becomes empty after sanitization', async () => {
-  const draft = '<!-- draft note -->'
-  render(<Harness />)
-  await userEvent.type(screen.getByRole('textbox'), draft)
-  act(submit)
+  const { rerender } = render(<Chat onClose={close} />)
+  fireEvent.change(input(), { target: { value: 'owner-only text' } })
+  send()
+  act(() => changeOwner('other'))
+  rerender(<Chat onClose={close} />)
+  expect(input()).toHaveValue('')
+  fireEvent.change(input(), { target: { value: 'other draft' } })
+  await act(async () => confirm('chat-id'))
+  expect(input()).toHaveValue('other draft')
   expect(
-    screen.getByText('Please enter a message before sending.')
-  ).toBeInTheDocument()
-  expect(mockCreate).not.toHaveBeenCalled()
-  expect(mockAdd).not.toHaveBeenCalled()
-  expect(screen.getByRole('textbox')).toHaveValue(draft)
+    screen.queryByText('Your message has been sent.')
+  ).not.toBeInTheDocument()
+  act(() => changeOwner('owner'))
+  rerender(<Chat onClose={close} />)
+  expect(input()).toHaveValue('')
 })
 
-test('keeps the draft and writes nothing when sanitization returns null', async () => {
-  const sanitizer: {
-    sanitize: (
-      input: string,
-      config: { RETURN_DOM_FRAGMENT: true }
-    ) => DocumentFragment | null
-  } = DOMPurify
-  jest.spyOn(sanitizer, 'sanitize').mockReturnValueOnce(null)
+test('validates original UTF-8 bytes, whitespace, and server confirmation before sending', () => {
+  const { rerender } = render(<Chat onClose={close} />)
+  fireEvent.change(input(), { target: { value: ' \t\n\u3000\ufeff' } })
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+  fireEvent.change(input(), { target: { value: '🌊'.repeat(1025) } })
+  send()
+  expect(screen.getByRole('alert')).toHaveTextContent('4,096 bytes or less')
+  expect(mockSend).not.toHaveBeenCalled()
 
-  const draft = 'Keep this draft'
-  render(<Harness />)
-  await userEvent.type(screen.getByRole('textbox'), draft)
-  act(submit)
-
-  expect(screen.getByRole('alert')).toHaveTextContent(
-    'Please enter a message before sending.'
-  )
-  expect(screen.getByRole('textbox')).toHaveValue(draft)
-  expect(mockCreate).not.toHaveBeenCalled()
-  expect(mockAdd).not.toHaveBeenCalled()
+  mockHistory.mockReturnValue({
+    ...readyHistory,
+    status: 'error',
+    error: 'chat/server-unavailable',
+  })
+  rerender(<Chat onClose={close} />)
+  fireEvent.change(input(), { target: { value: 'Keep this offline draft.' } })
+  expect(input()).toHaveValue('Keep this offline draft.')
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
 })
 
-test('stores and renders sanitized text with punctuation and Unicode intact', async () => {
-  const body = '2 < 3 & 5 > 4 👋'
-  const { unmount } = render(
-    <Harness overrides={{ state: { ...state, chatId: 'existing' } }} />
-  )
-  await userEvent.type(
-    screen.getByRole('textbox'),
-    body + '<!-- draft note -->'
-  )
-  act(submit)
-  await waitFor(() =>
-    expect(mockAdd).toHaveBeenCalledWith('existing', {
-      body,
-      from: 'owner',
-    })
-  )
-
-  const [, savedMessage] = mockAdd.mock.lastCall!
-  unmount()
-  render(
+test('renders exact markup-shaped text and line breaks as text', () => {
+  const body = '  <b>plain</b> &lt;\n  next line  '
+  const { container } = render(
     <MessageBubble
-      message={{ ...savedMessage, createdAt: Timestamp.fromMillis(0) }}
       isCurrentUser
+      message={{ id: 'm1', body, createdAt: Timestamp.now(), from: 'owner' }}
     />
   )
-  expect(screen.getByText(body)).toBeInTheDocument()
-})
-
-test('accepts a message of exactly 4,096 UTF-8 bytes after trimming', async () => {
-  const body = '🌊'.repeat(1024)
-  render(<Harness />)
-  fireEvent.change(screen.getByRole('textbox'), {
-    target: { value: ' ' + body + ' ' },
-  })
-  act(submit)
-  await waitFor(() =>
-    expect(mockAdd).toHaveBeenCalledWith('new-chat', { body, from: 'owner' })
-  )
-})
-
-test('keeps an oversized draft and creates no chat or message', () => {
-  const draft = '🌊'.repeat(1024) + 'a'
-  render(<Harness />)
-  fireEvent.change(screen.getByRole('textbox'), { target: { value: draft } })
-  act(submit)
-
-  expect(screen.getByRole('alert')).toHaveTextContent(
-    'Message is too long. Shorten it to 4,096 bytes or less.'
-  )
-  expect(screen.getByRole('textbox')).toHaveValue(draft)
-  expect(mockCreate).not.toHaveBeenCalled()
-  expect(mockAdd).not.toHaveBeenCalled()
+  const text = screen.getByText('<b>plain</b> &lt; next line')
+  expect(text.textContent).toBe(body)
+  expect(text).toHaveStyle({ whiteSpace: 'pre-wrap' })
+  expect(container.querySelector('b')).toBeNull()
 })
 
 test.each([
-  [
-    'authentication',
-    { auth: { ...connected, user: null, status: 'initializing' as const } },
-    'Connecting to chat...',
-  ],
-  [
-    'history',
-    { history: { ...readyRead, status: 'loading' as const } },
-    'Loading your conversation...',
-  ],
-  [
-    'messages',
-    { messageStatus: { ...readyRead, status: 'loading' as const } },
-    'Loading messages...',
-  ],
-])(
-  'keeps draft editing available while %s loads and blocks send',
-  async (_name, overrides, text) => {
-    render(<Harness overrides={overrides} />)
-    await userEvent.type(screen.getByRole('textbox'), 'Wait for me')
-    expect(screen.getByText(text)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /send message/i })).toBeDisabled()
-    expect(screen.getByRole('textbox')).toBeEnabled()
-    act(submit)
-    expect(mockCreate).not.toHaveBeenCalled()
-  }
-)
-
-test.each([
-  ['auth', 'Could not connect to chat. Please try again.'],
-  ['history', 'Could not load your conversation. Please try again.'],
-  ['messageStatus', 'Could not load messages. Please try again.'],
+  ['restore-error', 'auth/internal-error', /reload the page/i, 'Reload page'],
+  ['error', 'chat/signup-storage', /allow site storage/i, 'Reload page'],
+  ['error', 'chat/signup-lock', /https.*web locks/i, null],
 ] as const)(
-  'shows %s errors and retries reads without resending',
-  async (key, message) => {
-    const retry = jest.fn()
-    const value =
-      key === 'auth'
-        ? {
-            ...connected,
-            user: null,
-            status: 'error' as const,
-            error: 'unknown',
-            retry,
-          }
-        : { status: 'error' as const, error: 'unknown', retry }
-    render(<Harness overrides={{ [key]: value }} />)
-    await userEvent.type(screen.getByRole('textbox'), 'Preserved')
-    expect(screen.getByText(message)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    expect(retry).toHaveBeenCalledTimes(1)
-    expect(mockAdd).not.toHaveBeenCalled()
-    expect(screen.getByRole('textbox')).toHaveValue('Preserved')
-  }
-)
-
-test('a late completion cannot clear a draft after identity changes', async () => {
-  let confirm!: () => void
-  mockAdd.mockReturnValue(
-    new Promise<void>((resolve) => {
-      confirm = resolve
-    })
-  )
-  const view = render(<Harness />)
-  await userEvent.type(screen.getByRole('textbox'), 'Preserved')
-  act(submit)
-  await waitFor(() => expect(mockAdd).toHaveBeenCalled())
-  view.rerender(
-    <Harness
-      overrides={{ auth: { ...connected, user: { uid: 'new-owner' } as any } }}
-    />
-  )
-  expect(screen.getByRole('textbox')).toBeEnabled()
-  expect(screen.getByRole('textbox')).toHaveValue('Preserved')
-  await act(async () => confirm())
-  expect(screen.getByRole('textbox')).toHaveValue('Preserved')
-  expect(
-    screen.queryByText('Your message has been sent')
-  ).not.toBeInTheDocument()
-})
-
-test.each(['resolves', 'rejects'])(
-  'the new send stays locked when an obsolete send %s',
-  async (completion) => {
-    const obsolete = Promise.withResolvers<void>()
-    const active = Promise.withResolvers<void>()
-    mockAdd
-      .mockReturnValueOnce(obsolete.promise)
-      .mockReturnValueOnce(active.promise)
-    const user = userEvent.setup()
-    const view = render(
-      <Harness overrides={{ state: { ...state, chatId: 'chat' } }} />
-    )
-    const input = screen.getByRole('textbox')
-    await user.type(input, 'Previous draft')
-    act(submit)
-
-    view.rerender(
-      <Harness
-        overrides={{
-          auth: {
-            ...connected,
-            user: { ...connected.user!, uid: 'new-owner' },
-          },
-        }}
-      />
-    )
-    expect(input).toHaveValue('Previous draft')
-    expect(input).toBeEnabled()
-    await user.clear(input)
-    await user.type(input, 'New draft')
-    act(submit)
-    expect(mockAdd).toHaveBeenCalledTimes(2)
-    expect(mockAdd).toHaveBeenLastCalledWith('chat', {
-      body: 'New draft',
-      from: 'new-owner',
-    })
-
-    await act(async () => {
-      if (completion === 'resolves') obsolete.resolve()
-      else obsolete.reject({ code: 'permission-denied' })
-    })
-    expect(input).toHaveValue('New draft')
-    expect(input).toBeDisabled()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  'shows an actionable %s (%s) without offering a futile signup retry',
+  (status, error, message, action) => {
+    mockAuth.mockReturnValue({ status, error, user: null, connect })
+    render(<Chat onClose={close} />)
+    expect(screen.getByRole('alert')).toHaveTextContent(message)
+    if (action)
+      expect(screen.getByRole('button', { name: action })).toBeEnabled()
     expect(
-      screen.queryByText('Your message has been sent')
+      screen.queryByRole('button', { name: 'Retry starting chat' })
     ).not.toBeInTheDocument()
-    act(submit)
-    expect(mockAdd).toHaveBeenCalledTimes(2)
-
-    await act(async () => active.resolve())
-    expect(input).toBeEnabled()
-    expect(input).toHaveValue('')
-    expect(screen.getByText('Your message has been sent')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(connect).not.toHaveBeenCalled()
   }
 )
-
-test('closing chat during creation retains the shared conversation without cancelling the submitted write', async () => {
-  let created!: (id: string) => void
-  mockCreate.mockReturnValue(
-    new Promise<string>((resolve) => {
-      created = resolve
-    })
-  )
-  const view = render(<Harness />)
-  await userEvent.type(screen.getByRole('textbox'), 'Submitted')
-  act(submit)
-  view.rerender(<Harness show={false} />)
-  await act(async () => created('created-while-closed'))
-  expect(screen.getByTestId('chat-id')).toHaveTextContent(
-    'created-while-closed'
-  )
-  expect(mockAdd).toHaveBeenCalledTimes(1)
-  view.rerender(<Harness />)
-  expect(screen.getByTestId('chat-id')).toHaveTextContent(
-    'created-while-closed'
-  )
-  expect(
-    screen.queryByText('Your message has been sent')
-  ).not.toBeInTheDocument()
-})

@@ -26,7 +26,6 @@ const LoginButton: React.FC = (): React.JSX.Element => (
       to={Routes.AUTH_LOGIN}
       color="primary"
       variant="contained"
-      role="button"
     >
       Login
     </Button>
@@ -45,7 +44,6 @@ const LogoutButton: React.FC = (): React.JSX.Element => {
         to={Routes.AUTH_LOGOUT}
         color="primary"
         variant="contained"
-        role="button"
       >
         Logout
       </Button>
@@ -59,16 +57,18 @@ const LogoutButton: React.FC = (): React.JSX.Element => {
  * @returns {React.JSX.Element} Component containing a login or logout button.
  * @todo Fix the flashing of the login button when the user is already logged in.
  */
-const HeaderAuthButton: React.FC = (): React.JSX.Element => {
+const HeaderAuthButton: React.FC<{ authenticated?: boolean }> = ({
+  authenticated,
+}): React.JSX.Element => {
   const { jwtToken } = useAuthState()
 
   // AuthContext.initAuth hasn't resolved yet, so don't render anything
-  if (jwtToken === null) {
+  if (authenticated === undefined && jwtToken === null) {
     return <ButtonContainerBox />
   }
 
   // session is defined, so render logout button
-  if (jwtToken) {
+  if (authenticated ?? Boolean(jwtToken)) {
     return (
       <ButtonContainerBox>
         <LogoutButton />
