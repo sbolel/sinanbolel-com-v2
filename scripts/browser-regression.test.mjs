@@ -7,6 +7,8 @@ import { extname, join, resolve, sep } from 'node:path'
 import process from 'node:process'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { initializeTestEnvironment } from '@firebase/rules-unit-testing'
+import { doc, setDoc, Timestamp } from 'firebase/firestore'
 import { chromium } from 'playwright'
 import { build } from 'vite'
 
@@ -475,6 +477,91 @@ async function stubCognito(
     }
   )
   return tokens
+}
+
+for (const launcher of ['Home', 'Dashboard']) {
+  test(
+    `${launcher} chat can send a multiline draft at 568×320 with earlier history`,
+    { timeout: 45000 },
+    async (t) => {
+      const context = await newContext(t, {
+        viewport: { width: 568, height: 700 },
+      })
+      const page = await context.newPage()
+      if (launcher === 'Dashboard') {
+        await stubCognito(context, {})
+        await page.goto(`${origin}/auth/login`)
+        await page
+          .getByRole('textbox', { name: 'Email' })
+          .fill('fixture@example.test')
+        await page.getByLabel(/^Password/).fill('fixture-password')
+        await page.getByRole('button', { name: /^sign in$/i }).click()
+        await page.waitForURL(`${origin}/app`)
+      } else {
+        await page.goto(origin)
+      }
+
+      await openChat(page)
+      await page.getByRole('button', { name: 'Start chat' }).click()
+      await composer(page).fill('Current conversation')
+      await send(page)
+      await sent(page)
+      const uid = await page.evaluate(() => window.browserRegression.uid())
+      const fixture = await initializeTestEnvironment({ projectId })
+      t.after(() => fixture.cleanup())
+      await fixture.withSecurityRulesDisabled(async (admin) => {
+        const db = admin.firestore()
+        await setDoc(doc(db, 'chats', `earlier-${uid}`), {
+          userId: uid,
+          createdAt: Timestamp.fromMillis(0),
+        })
+      })
+
+      await page.reload()
+      await openChat(page)
+      const history = page.getByRole('combobox', { name: 'Conversation' })
+      await history.waitFor()
+      const body = 'Draft line one\nDraft line two\nDraft line three'
+      await composer(page).fill(body)
+      await composer(page).blur()
+      await page.setViewportSize({ width: 568, height: 320 })
+
+      // A real scroll and pointer click exercise reachability. Locator.click()
+      // can scroll a clipped ancestor programmatically and miss this regression.
+      const picker = await history.boundingBox()
+      assert.ok(picker)
+      await page.mouse.move(
+        picker.x + picker.width / 2,
+        picker.y + picker.height / 2
+      )
+      await page.mouse.wheel(0, 500)
+      const target = await page.waitForFunction(
+        () => {
+          const button = document.querySelector(
+            '[role="dialog"] button[aria-label="Send message"]'
+          )
+          if (!button || button.disabled) return
+          const { x, y, width, height } = button.getBoundingClientRect()
+          const center = { x: x + width / 2, y: y + height / 2 }
+          if (button.contains(document.elementFromPoint(center.x, center.y)))
+            return center
+        },
+        undefined,
+        { timeout: 5000 }
+      )
+      const { x, y } = await target.jsonValue()
+      await target.dispose()
+      await page.mouse.click(x, y)
+      await sent(page)
+      const threads = await page.evaluate(() =>
+        window.browserRegression.threads()
+      )
+      const current = threads.find((thread) =>
+        thread.includes('Current conversation')
+      )
+      assert.deepEqual(current?.sort(), ['Current conversation', body].sort())
+    }
+  )
 }
 
 test(

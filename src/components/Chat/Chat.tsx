@@ -109,7 +109,14 @@ function Conversation({ ownerId }: { ownerId: string }) {
   const isSending = draft.status === 'sending'
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    <Box
+      sx={{
+        display: 'flex',
+        flexDirection: 'column',
+        overflowX: 'hidden',
+        overflowY: 'auto',
+      }}
+    >
       {history.status === 'loading' && (
         <Typography role="status" sx={{ p: 2 }}>
           Loading your conversation…
