@@ -3,13 +3,24 @@ import Box from '@mui/material/Box'
 import Container from '@mui/material/Container'
 import Dialog from '@mui/material/Dialog'
 import Fab from '@mui/material/Fab'
+import Tooltip from '@mui/material/Tooltip'
+import { visuallyHidden } from '@mui/utils'
+import { usePageEntry } from '@/router/usePageEntry'
 import Typography from '@mui/material/Typography'
 import ChatIcon from '@mui/icons-material/Chat'
 import Chat from '@/components/Chat/Chat'
 import Image from '@/components/Image'
 import styles from '@/views/Home/Home.module.scss'
 
+const profileLinks = [
+  { id: 'resume', label: 'Resume' },
+  { id: 'linkedin', label: 'LinkedIn' },
+  { id: 'github', label: 'GitHub' },
+  { id: 'stackoverflow', label: 'Stack Overflow' },
+]
+
 const Home: React.FC = () => {
+  const heading = usePageEntry('')
   const [chatOpen, setChatOpen] = useState(false)
   const chatButtonRef = useRef<HTMLButtonElement>(null)
 
@@ -34,91 +45,79 @@ const Home: React.FC = () => {
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        justifyContent: 'center',
+        justifyContent: 'safe center',
+        overflowY: 'auto',
         height: '100%',
         textAlign: 'center',
         position: 'relative',
       }}
     >
-      <Image
-        src="sinan-bolel.png"
-        srcSet="sinan-bolel.png 3x"
-        alt="Sinan Bolel"
-        sx={{ height: '240' }}
-      />
-      <Typography
-        variant="h1"
-        component="h1"
+      <Box
+        component="main"
         sx={{
-          color: (theme) => theme.palette.common.white,
-          fontSize: '3rem',
-          fontWeight: 300,
-          marginBottom: '.5rem',
-          textShadow: 'rgb(75, 75, 75) 1px 0',
+          py: 4,
+          maxWidth: '100%',
+          '& img': { maxWidth: '100%', maxHeight: 240, objectFit: 'contain' },
         }}
       >
-        Sinan Bolel
-      </Typography>
-      <Typography
-        variant="h2"
-        component="h2"
-        sx={{
-          color: (theme) => theme.palette.common.white,
-          fontSize: '1.5rem',
-          fontWeight: 200,
-        }}
-      >
-        Principal Software Engineer
-      </Typography>
-      <Box sx={{ display: 'flex', gap: '1rem', marginTop: '2rem' }}>
-        <Box
-          className={styles.connections}
-          style={{ display: 'flex', gap: '1rem' }}
+        <Image
+          src="sinan-bolel.png"
+          srcSet="sinan-bolel.png 3x"
+          alt=""
+          sx={{ height: '240' }}
+        />
+        <Typography
+          variant="h1"
+          component="h1"
+          tabIndex={-1}
+          ref={heading}
+          sx={{
+            color: 'common.white',
+            fontSize: '3rem',
+            fontWeight: 300,
+            marginBottom: '.5rem',
+            textShadow: 'rgb(75, 75, 75) 1px 0',
+          }}
         >
-          <a
-            id="a-resume"
-            className="md-button md-fab md-raised md-button-shrink"
-            data-md-tooltip="Resume"
-            href="https://sinanbolel.com/resume"
-            target="_blank"
-            aria-label="Resume"
-            rel="noreferrer"
+          Sinan Bolel
+        </Typography>
+        <Typography
+          variant="h2"
+          component="p"
+          sx={{ color: 'common.white', fontSize: '1.5rem', fontWeight: 200 }}
+        >
+          Principal Software Engineer
+        </Typography>
+        <Box
+          component="nav"
+          aria-label="Profile links"
+          className={styles.connections}
+        >
+          <Box
+            component="span"
+            id="profile-link-description"
+            sx={visuallyHidden}
           >
-            <div className="md-font ion-logo ion-logo-resume"></div>
-          </a>
-          <a
-            id="a-linkedin"
-            className="md-button md-fab md-raised md-button-shrink"
-            data-md-tooltip="LinkedIn"
-            href="https://sinanbolel.com/linkedin"
-            target="_blank"
-            aria-label="LinkedIn"
-            rel="noreferrer"
-          >
-            <div className="md-font ion-logo ion-logo-linkedin"></div>
-          </a>
-          <a
-            id="a-github"
-            className="md-button md-fab md-raised md-button-shrink"
-            data-md-tooltip="GitHub"
-            href="https://sinanbolel.com/github"
-            target="_blank"
-            aria-label="GitHub"
-            rel="noreferrer"
-          >
-            <div className="md-font ion-logo ion-logo-github"></div>
-          </a>
-          <a
-            id="a-stackoverflow"
-            className="md-button md-fab md-raised md-button-shrink"
-            data-md-tooltip="StackOverflow"
-            href="https://sinanbolel.com/stackoverflow"
-            target="_blank"
-            aria-label="StackOverflow"
-            rel="noreferrer"
-          >
-            <div className="md-font ion-logo ion-logo-stackoverflow"></div>
-          </a>
+            Opens in a new tab
+          </Box>
+          {profileLinks.map(({ id, label }) => (
+            <Tooltip key={id} title={label}>
+              <a
+                id={`a-${id}`}
+                className="md-button md-fab md-raised md-button-shrink"
+                href={`https://sinanbolel.com/${id}`}
+                target="_blank"
+                aria-label={label}
+                aria-describedby="profile-link-description"
+                rel="noreferrer"
+              >
+                <div
+                  aria-hidden="true"
+                  className={`md-font ion-logo ion-logo-${id}`}
+                />
+              </a>
+            </Tooltip>
+          ))}
         </Box>
       </Box>
       <Fab

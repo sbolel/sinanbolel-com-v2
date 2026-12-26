@@ -1,4 +1,7 @@
-import { render, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
+import { StrictMode } from 'react'
+import userEvent from '@testing-library/user-event'
+
 import { useNavigate } from 'react-router'
 import useAuthDispatch from '@/store/auth/useAuthDispatch'
 import logoutUser from '@/actions/logoutUser'
@@ -22,6 +25,36 @@ test('logs out and navigates to login page', async () => {
 
   await waitFor(() => {
     expect(logoutUser).toHaveBeenCalledWith(dispatch)
-    expect(navigate).toHaveBeenCalledWith(Routes.AUTH_LOGIN)
+    expect(navigate).toHaveBeenCalledWith(Routes.AUTH_LOGIN, { replace: true })
   })
+})
+
+test('announces the request and retries a failure once in Strict Mode', async () => {
+  const first = Promise.withResolvers<void>()
+  const retry = Promise.withResolvers<void>()
+  const navigate = jest.fn()
+  const user = userEvent.setup()
+  jest.mocked(useNavigate).mockReturnValue(navigate)
+  jest
+    .mocked(logoutUser)
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(retry.promise)
+  render(
+    <StrictMode>
+      <SignOut />
+    </StrictMode>
+  )
+
+  expect(screen.getByRole('status')).toHaveTextContent('Signing out…')
+  expect(logoutUser).toHaveBeenCalledTimes(1)
+  await act(async () => first.reject(new Error('Fixture failure')))
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not sign out.')
+  await user.tab()
+  const retryButton = screen.getByRole('button', { name: 'Try again' })
+  expect(retryButton).toHaveFocus()
+  await user.keyboard('{Enter}{Enter}')
+  expect(logoutUser).toHaveBeenCalledTimes(2)
+  expect(retryButton).toHaveFocus()
+  await act(async () => retry.resolve())
+  expect(navigate).toHaveBeenCalledWith(Routes.AUTH_LOGIN, { replace: true })
 })

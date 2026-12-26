@@ -4,13 +4,22 @@
 }
 
 .connections {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
   margin: 2.5rem 0 0 0;
   position: relative;
   z-index: 1;
 
   a {
-    margin: .5rem 1rem;
+    margin: 0.5rem 1rem;
     overflow: visible;
+
+    &:focus-visible {
+      outline: 3px solid white;
+      outline-offset: 4px;
+    }
 
     :first-child {
       margin-left: 0;
@@ -21,43 +30,43 @@
     }
   }
 
-  @media screen and (max-width:375px) {
+  @media screen and (max-width: 375px) {
     & a {
-      margin: .5rem .2rem;
+      margin: 0.5rem 0.2rem;
     }
   }
-  @media screen and (min-width:376px) and (max-width:430px) {
+  @media screen and (min-width: 376px) and (max-width: 430px) {
     & a {
-      margin: 0 .35rem;
+      margin: 0 0.35rem;
     }
   }
-  @media screen and (min-width:431px) and (max-width:500px) {
+  @media screen and (min-width: 431px) and (max-width: 500px) {
     & a {
-      margin: 0 .75rem;
+      margin: 0 0.75rem;
     }
   }
-  @media screen and (min-width:501px) and (max-width:641px) {
+  @media screen and (min-width: 501px) and (max-width: 641px) {
     & a {
-      margin: 0 .8rem;
+      margin: 0 0.8rem;
     }
   }
-  @media screen and (min-width:640px) and (max-width:1024px) {
+  @media screen and (min-width: 640px) and (max-width: 1024px) {
     & a {
       margin: 0 1rem;
     }
   }
-  @media screen and (min-width:1025px) {
+  @media screen and (min-width: 1025px) {
     & a {
       margin: 0 1.5rem;
     }
   }
-  @media screen and (max-height:900px) and (min-height:601px){
+  @media screen and (max-height: 900px) and (min-height: 601px) {
     margin-top: 1.5rem;
   }
-  @media screen and (max-height:600px) and (min-height:421px){
+  @media screen and (max-height: 600px) and (min-height: 421px) {
     margin-top: 1rem;
   }
-  @media screen and (max-height:420px) {
-    margin-top: .5rem;
+  @media screen and (max-height: 420px) {
+    margin-top: 0.5rem;
   }
 }

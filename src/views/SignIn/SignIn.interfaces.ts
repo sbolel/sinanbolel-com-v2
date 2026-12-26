@@ -2,7 +2,7 @@
  * @module views/SignIn/SignIn.interfaces
  */
 
-import { BaseSyntheticEvent, Dispatch, SetStateAction } from 'react'
+import { Dispatch, SetStateAction } from 'react'
 import { FieldErrors, UseFormReturn, Control } from 'react-hook-form'
 
 export interface FormData {
@@ -42,11 +42,11 @@ export type useSignInReturnType = {
     password: string
   }>
   handleFederatedSignIn: () => Promise<void>
-  handleSubmit: (
-    e?: BaseSyntheticEvent<unknown, unknown, unknown> | undefined
-  ) => Promise<void>
+  handleSubmit: ReturnType<
+    UseFormReturn<TFieldValues, TContext>['handleSubmit']
+  >
   loading: boolean
-  setLoading: Dispatch<SetStateAction<boolean>>
+  errorMessage: string | null
   showPassword: boolean
   setShowPassword: Dispatch<SetStateAction<boolean>>
 } & SignInFormMethods

@@ -1,17 +1,16 @@
-/**
- * State loader for react-router data routes that require user's all teams.
- * @module views/Dashboard/Dashboard.loader
- * @see {@link dashboard/Routes}
- */
 import { fetchUserAttributes } from 'aws-amplify/auth'
+import authLoader, { type AuthLoaderData } from '@/router/authLoader'
 
-// @ts-ignore
-const dashboardLoader = async () => {
+export interface DashboardLoaderData extends AuthLoaderData {
+  username: string
+}
+
+export default async function dashboardLoader(): Promise<DashboardLoaderData> {
+  const auth = await authLoader()
   const attributes = await fetchUserAttributes()
 
   return {
-    username: attributes.preferred_username ?? attributes.email,
+    ...auth,
+    username: attributes.preferred_username ?? attributes.email ?? '',
   }
 }
-
-export default dashboardLoader

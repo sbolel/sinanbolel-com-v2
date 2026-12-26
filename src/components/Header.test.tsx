@@ -27,6 +27,6 @@ test('renders the app title', () => {
 })
 
 test('renders the AuthButton', () => {
-  const authButtonElement = screen.getByRole('button')
+  const authButtonElement = screen.getByRole('link', { name: 'Login' })
   expect(authButtonElement).toBeInTheDocument()
 })

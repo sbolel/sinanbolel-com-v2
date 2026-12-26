@@ -2,7 +2,6 @@ import { signInWithRedirect } from 'aws-amplify/auth'
 import { useNavigate } from 'react-router'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import loginUser from '@/actions/loginUser'
-import useAlert from '@/hooks/useAlert'
 import useAuthDispatch from '@/store/auth/useAuthDispatch'
 import useSignIn from '@/views/SignIn/useSignIn'
 import AuthError from '@/errors/AuthError'
@@ -14,20 +13,21 @@ jest.mock('aws-amplify/auth', () => ({
 jest.mock('react-router', () => ({
   useNavigate: jest.fn(),
 }))
-jest.mock('@/hooks/useAlert')
 jest.mock('@/store/auth/useAuthDispatch')
 jest.mock('@/store/auth/useAuthState')
-const setAlertMock = jest.fn()
 
 beforeEach(() => {
   jest.clearAllMocks()
   ;(useAuthDispatch as jest.Mock).mockReturnValue(jest.fn())
   ;(useNavigate as jest.Mock).mockReturnValue(jest.fn())
-  ;(useAlert as jest.Mock).mockReturnValue({ setAlert: setAlertMock })
 })
 
 test('handles form submission', async () => {
-  ;(loginUser as jest.Mock).mockResolvedValueOnce({})
+  ;(loginUser as jest.Mock).mockResolvedValueOnce({
+    jwtToken: 'jwt-token',
+    username: 'user',
+    email: 'test@test.com',
+  })
   const { result } = renderHook(useSignIn)
   act(() => {
     result.current.reset({
@@ -86,10 +86,9 @@ test('handles form submission error', async () => {
   })
   await waitFor(() => {
     expect(result.current.loading).toBe(false)
-    expect(setAlertMock).toHaveBeenCalledWith({
-      message: 'There was an error logging in. Please try again.',
-      severity: 'error',
-    })
+    expect(result.current.errorMessage).toBe(
+      'There was an error logging in. Please try again.'
+    )
   })
 })
 
@@ -102,9 +101,8 @@ test('handles federated sign in error', async () => {
     await result.current.handleFederatedSignIn()
   })
   await waitFor(() => {
-    expect(setAlertMock).toHaveBeenCalledWith({
-      message: 'There was an error with the identity provider.',
-      severity: 'error',
-    })
+    expect(result.current.errorMessage).toBe(
+      'There was an error with the identity provider.'
+    )
   })
 })

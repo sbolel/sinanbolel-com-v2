@@ -1,107 +1,81 @@
-/**
- * Component that renders all routes in the application.
- * @module router/router
- * @see {@link dashboard/main} for usage.
- */
-import { createBrowserRouter } from 'react-router'
-import { Suspense, lazy } from 'react'
+import { createBrowserRouter, replace, type RouteObject } from 'react-router'
 import RootProvider from '@/Root'
 import ErrorBoundary from '@/components/ErrorBoundary'
 import Fallback from '@/components/SimpleLoadingFallback'
-import NavigateTo from '@/components/react-router/NavigateTo'
-import authLoader from '@/router/authLoader'
 import { RouteIds, Routes } from '@/router/constants'
+import RouteAccessibility from '@/router/RouteAccessibility'
 import AppLayout from '@/layouts/AppLayout/AppLayout'
 import AuthLayout from '@/layouts/AuthLayout'
 import dashboardLoader from '@/views/Dashboard/Dashboard.loader'
 
-const Home = lazy(() => import('@/views/Home/Home'))
-const SignIn = lazy(() => import('@/views/SignIn/SignIn'))
-const SignOut = lazy(() => import('@/views/SignOut/SignOut'))
-const Dashboard = lazy(() => import('@/views/Dashboard/Dashboard'))
-const NotFound = lazy(() => import('@/views/NotFound/NotFound'))
-
-/**
- * The hash router for the application that defines routes
- *  and specifies the loaders for routes with dynamic data.
- * @type {React.ComponentType} router - The browser router
- * @see {@link https://reactrouter.com/web/api/BrowserRouter BrowserRouter}
- * @see {@link https://reactrouter.com/en/main/route/loader loader}
- */
-
-const router = createBrowserRouter([
+export const appRoutes: RouteObject[] = [
   {
-    id: RouteIds.ROOT,
     path: Routes.ROOT,
-    element: <RootProvider />,
-    errorElement: <ErrorBoundary />,
+    element: <RouteAccessibility />,
+    hydrateFallbackElement: <Fallback />,
     children: [
       {
-        element: (
-          <Suspense fallback={<Fallback />}>
-            <Home />
-          </Suspense>
-        ),
-        id: RouteIds.HOME,
-        index: true,
-      },
-      {
-        id: RouteIds.AUTH,
-        path: Routes.AUTH,
-        element: <AuthLayout />,
+        id: RouteIds.ROOT,
+        element: <RootProvider />,
+        errorElement: <ErrorBoundary />,
         children: [
           {
-            id: RouteIds.LOGIN,
-            path: RouteIds.LOGIN,
-            element: (
-              <Suspense fallback={<Fallback />}>
-                <SignIn />
-              </Suspense>
-            ),
+            id: RouteIds.HOME,
+            index: true,
+            lazy: async () => ({
+              Component: (await import('@/views/Home/Home')).default,
+            }),
           },
           {
-            id: RouteIds.LOGOUT,
-            path: RouteIds.LOGOUT,
-            element: (
-              <Suspense fallback={<Fallback />}>
-                <SignOut />
-              </Suspense>
-            ),
+            id: RouteIds.AUTH,
+            path: Routes.AUTH,
+            element: <AuthLayout />,
+            children: [
+              { index: true, loader: () => replace(Routes.AUTH_LOGIN) },
+              {
+                id: RouteIds.LOGIN,
+                path: RouteIds.LOGIN,
+                lazy: async () => ({
+                  Component: (await import('@/views/SignIn/SignIn')).default,
+                }),
+              },
+              {
+                id: RouteIds.LOGOUT,
+                path: RouteIds.LOGOUT,
+                lazy: async () => ({
+                  Component: (await import('@/views/SignOut/SignOut')).default,
+                }),
+              },
+            ],
           },
-        ],
-      },
-      {
-        path: Routes.DASHBOARD,
-        id: RouteIds.PROTECTED,
-        element: <AppLayout />,
-        loader: authLoader,
-        children: [
           {
-            id: RouteIds.DASHBOARD,
-            element: (
-              <Suspense fallback={<Fallback />}>
-                <Dashboard />
-              </Suspense>
-            ),
+            path: Routes.DASHBOARD,
+            id: RouteIds.PROTECTED,
+            element: <AppLayout />,
             loader: dashboardLoader,
+            children: [
+              {
+                id: RouteIds.DASHBOARD,
+                index: true,
+                lazy: async () => ({
+                  Component: (await import('@/views/Dashboard/Dashboard'))
+                    .default,
+                }),
+              },
+            ],
           },
+          {
+            id: RouteIds.NOT_FOUND,
+            path: Routes.NOT_FOUND,
+            lazy: async () => ({
+              Component: (await import('@/views/NotFound/NotFound')).default,
+            }),
+          },
+          { path: '*', loader: () => replace(Routes.NOT_FOUND) },
         ],
-      },
-      {
-        id: RouteIds.NOT_FOUND,
-        path: Routes.NOT_FOUND,
-        element: (
-          <Suspense fallback={<Fallback />}>
-            <NotFound />
-          </Suspense>
-        ),
       },
     ],
   },
-  {
-    path: '*',
-    element: <NavigateTo route={Routes.NOT_FOUND} />,
-  },
-])
+]
 
-export default router
+export default createBrowserRouter(appRoutes)

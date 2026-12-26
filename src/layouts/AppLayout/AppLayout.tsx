@@ -36,6 +36,8 @@ import type { AuthLoaderData } from '@/router/authLoader'
  * @returns {React.JSX.Element} The main application layout component.
  */
 const AppLayout: React.FC = (): React.JSX.Element => {
+  const mainRef = useRef<HTMLElement>(null)
+  const drawerButtonRef = useRef<HTMLButtonElement>(null)
   const { jwtToken } = useLoaderData() as AuthLoaderData
   const [drawerOpen, setDrawerOpen] = useState(true)
   const [chatOpen, setChatOpen] = useState(false)
@@ -43,30 +45,6 @@ const AppLayout: React.FC = (): React.JSX.Element => {
   const [chatClicked, setChatClicked] = useState(false)
 
   const chatButtonRef = useRef<HTMLButtonElement>(null)
-  const toggleDrawer = useCallback(() => {
-    setDrawerOpen(!drawerOpen)
-    // Focus management - return focus to toggle button or main content
-    setTimeout(() => {
-      if (drawerOpen) {
-        // When closing drawer, focus the menu button that opens it
-        const openButton = document.querySelector(
-          '[data-testid="open-drawer-button"]'
-        ) as HTMLButtonElement
-        if (openButton) {
-          openButton.focus()
-        }
-      } else {
-        // When opening drawer, focus the close button
-        const closeButton = document.querySelector(
-          '[data-testid="close-drawer-button"]'
-        ) as HTMLButtonElement
-        if (closeButton) {
-          closeButton.focus()
-        }
-      }
-    }, 100)
-  }, [drawerOpen])
-
   const toggleChat = useCallback(() => {
     setChatClicked(true)
     setChatOpen(!chatOpen)
@@ -89,36 +67,78 @@ const AppLayout: React.FC = (): React.JSX.Element => {
         data-authenticated={Boolean(jwtToken)}
         sx={{
           display: 'flex',
+          flexDirection: { xs: 'column', sm: 'row' },
+          width: '100%',
           flexGrow: 1,
-          height: '100vh',
-          overflow: 'scroll',
+          height: '100dvh',
+          overflow: 'auto',
         }}
       >
+        <Box
+          component="a"
+          href="#main-content"
+          onClick={(event) => {
+            if (mainRef.current) {
+              event.preventDefault()
+              mainRef.current.focus()
+            }
+          }}
+          sx={{
+            position: 'absolute',
+            width: '1px',
+            height: '1px',
+            padding: 0,
+            overflow: 'hidden',
+            clipPath: 'inset(50%)',
+            '&:focus': {
+              width: 'auto',
+              height: 'auto',
+              clipPath: 'none',
+              top: 6,
+              left: 6,
+              bgcolor: 'primary.main',
+              color: 'primary.contrastText',
+              outline: '2px solid white',
+              boxShadow: '0 0 0 4px #051094',
+              p: 2,
+              zIndex: (theme) => theme.zIndex.appBar + 102,
+            },
+          }}
+        >
+          Skip to main content
+        </Box>
         <AlertMessage />
 
         {/* top nav bar */}
-        <AppBar position="absolute" open={drawerOpen} color="secondary">
-          <Toolbar>
+        <AppBar
+          position="absolute"
+          open={drawerOpen}
+          color="secondary"
+          sx={{
+            position: { xs: 'static', sm: 'absolute' },
+            bgcolor: 'secondary.dark',
+            '& :is(a, button):focus-visible': {
+              outline: '2px solid white',
+              outlineOffset: 2,
+            },
+          }}
+        >
+          <Toolbar sx={{ minWidth: 0 }}>
             <IconButton
-              edge="start"
               color="inherit"
-              onClick={toggleDrawer}
-              sx={{
-                marginRight: '36px',
-                ...(drawerOpen && { display: 'none' }),
-              }}
-              aria-label="open drawer"
-              data-testid="open-drawer-button"
-              name="open drawer"
-              aria-hidden={drawerOpen}
+              ref={drawerButtonRef}
+              onClick={() => setDrawerOpen((open) => !open)}
+              aria-label="Toggle dashboard navigation"
+              aria-expanded={drawerOpen}
+              aria-controls="dashboard-navigation"
             >
-              <MenuIcon />
+              {drawerOpen ? <ChevronLeftIcon /> : <MenuIcon />}
             </IconButton>
             <Typography
               color="inherit"
               component="span"
               noWrap
-              sx={{ flexGrow: 1 }}
+              sx={{ flexGrow: 1, minWidth: 0, color: 'common.white' }}
               variant="h6"
               data-testid="appbar-title"
             >
@@ -130,72 +150,37 @@ const AppLayout: React.FC = (): React.JSX.Element => {
 
         {/* menu drawer */}
         <AppDrawer
+          id="dashboard-navigation"
           open={drawerOpen}
           data-open={drawerOpen}
           data-testid="app-drawer"
+          aria-label="Dashboard navigation"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && drawerOpen) {
+              event.preventDefault()
+              setDrawerOpen(false)
+              drawerButtonRef.current?.focus()
+            }
+          }}
         >
-          <Toolbar
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'flex-end',
-              filter: `brightness(80%)`,
-            }}
-          >
-            <IconButton
-              onClick={toggleDrawer}
-              aria-label="close drawer"
-              data-testid="close-drawer-button"
-              name="close drawer"
-              aria-hidden={!drawerOpen}
-            >
-              <ChevronLeftIcon />
-            </IconButton>
-          </Toolbar>
+          <Toolbar sx={{ display: { xs: 'none', sm: 'flex' } }} />
           <Divider />
-
-          <List component="nav">
+          <List>
             <MenuListItems />
           </List>
         </AppDrawer>
         <Container
           component="main"
+          id="main-content"
+          tabIndex={-1}
+          ref={mainRef}
           sx={{
-            mt: (theme) => `${theme.mixins.toolbar.minHeight}px`,
-            pt: (theme) => theme.spacing(4),
+            mt: (theme) => ({ sm: `${theme.mixins.toolbar.minHeight}px` }),
+            pt: 4,
+            minWidth: 0,
           }}
         >
-          {/* Skip to main content link */}
-          <Box
-            component="a"
-            href="#main-content"
-            sx={{
-              position: 'absolute',
-              left: '-9999px',
-              top: 'auto',
-              width: '1px',
-              height: '1px',
-              overflow: 'hidden',
-              '&:focus': {
-                position: 'static',
-                width: 'auto',
-                height: 'auto',
-                overflow: 'visible',
-                left: 0,
-                top: 0,
-                backgroundColor: 'primary.main',
-                color: 'primary.contrastText',
-                padding: 1,
-                textDecoration: 'none',
-                zIndex: 9999,
-              },
-            }}
-          >
-            Skip to main content
-          </Box>
-          <Box id="main-content" tabIndex={-1}>
-            <Outlet />
-          </Box>
+          <Outlet />
         </Container>
         <Tooltip
           title="Let's chat"

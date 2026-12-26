@@ -26,7 +26,6 @@ const LoginButton: React.FC = (): React.JSX.Element => (
       to={Routes.AUTH_LOGIN}
       color="primary"
       variant="contained"
-      role="button"
     >
       Login
     </Button>
@@ -45,7 +44,6 @@ const LogoutButton: React.FC = (): React.JSX.Element => {
         to={Routes.AUTH_LOGOUT}
         color="primary"
         variant="contained"
-        role="button"
       >
         Logout
       </Button>
