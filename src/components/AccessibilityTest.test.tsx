@@ -38,6 +38,7 @@ describe('Accessibility Enhancements', () => {
 
   describe('MessageBubble Component', () => {
     const mockMessage = {
+      id: 'message-1',
       body: 'Test message',
       from: 'user1',
       createdAt: mockTimestamp,

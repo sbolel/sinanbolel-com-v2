@@ -29,38 +29,31 @@ const StyledDrawer = styled(MuiDrawer, {
       duration: theme.transitions.duration.enteringScreen,
     }),
     boxSizing: 'border-box',
+    [theme.breakpoints.down('sm')]: {
+      width: open ? '100%' : 48,
+    },
     ...(!open && {
-      overflowX: 'hidden',
       transition: theme.transitions.create('width', {
         easing: theme.transitions.easing.sharp,
         duration: theme.transitions.duration.leavingScreen,
       }),
-      width: theme.spacing(7),
-      [theme.breakpoints.up('sm')]: {
-        width: theme.spacing(9),
+      width: 48,
+      '& .MuiListItemButton-root': {
+        justifyContent: 'center',
+        paddingInline: 0,
       },
+      '& .MuiListItemText-root': { display: 'none' },
     }),
   },
-  '& .MuiLink-root': {
-    textDecoration: 'none',
-  },
-  '& .MuiListItemButton-root': {},
   '& .MuiListItemIcon-root': {
     minWidth: 'auto',
-    marginLeft: '9px',
-  },
-  '& .MuiListItemText-root': {
-    marginLeft: '-9px',
+    margin: 0,
+    color: 'inherit',
   },
 }))
 
 const AppDrawer = (props: React.ComponentProps<typeof StyledDrawer>) => (
-  <StyledDrawer
-    component="nav"
-    role="navigation"
-    variant="permanent"
-    {...props}
-  />
+  <StyledDrawer component="nav" variant="permanent" {...props} />
 )
 
 export default AppDrawer

@@ -7,9 +7,9 @@ import {
   getAuth,
   signInAnonymously,
   signOut,
+  updateCurrentUser,
 } from 'firebase/auth'
 import {
-  addDoc,
   collection,
   connectFirestoreEmulator,
   doc,
@@ -20,25 +20,25 @@ import {
   onSnapshot,
   orderBy,
   query,
-  serverTimestamp,
   Timestamp,
   where,
 } from 'firebase/firestore'
+import { ownedChatsQuery, sendChatMessage } from './chatTransaction.ts'
 
 const projectId = 'demo-sinan-chat-tests'
 
 function connectClient(t, name) {
   const authHost = process.env.FIREBASE_AUTH_EMULATOR_HOST
   const firestoreHost = process.env.FIRESTORE_EMULATOR_HOST
-  assert.equal(authHost, '127.0.0.1:9099')
-  assert.equal(firestoreHost, '127.0.0.1:8080')
+  assert.match(authHost ?? '', /^127\.0\.0\.1:\d+$/)
+  assert.match(firestoreHost ?? '', /^127\.0\.0\.1:\d+$/)
 
   const app = initializeApp({ projectId, apiKey: 'demo-api-key' }, name)
   t.after(() => deleteApp(app))
   const auth = getAuth(app)
   const db = getFirestore(app)
   connectAuthEmulator(auth, `http://${authHost}`, { disableWarnings: true })
-  connectFirestoreEmulator(db, '127.0.0.1', 8080)
+  connectFirestoreEmulator(db, '127.0.0.1', Number(firestoreHost.split(':')[1]))
   return { auth, db }
 }
 
@@ -51,13 +51,15 @@ test(
     const { user } = await signInAnonymously(owner.auth)
     assert.equal(user.isAnonymous, true)
 
-    const chat = await addDoc(collection(owner.db, 'chats'), {
-      userId: user.uid,
-      createdAt: serverTimestamp(),
-    })
+    const bodies = ['First message', 'Second message']
+    const send = (id, body) =>
+      sendChatMessage(owner.db, { id, from: user.uid, body }, () => {
+        assert.equal(owner.auth.currentUser?.uid, user.uid)
+      })
+    const chatId = await send('first-message', bodies[0])
+    const chat = doc(owner.db, 'chats', chatId)
     const messages = collection(chat, 'messages')
     const orderedMessages = query(messages, orderBy('createdAt', 'asc'))
-    const bodies = ['First message', 'Second message']
     const received = new Promise((resolve, reject) => {
       const unsubscribe = onSnapshot(
         orderedMessages,
@@ -74,23 +76,8 @@ test(
       )
       t.after(unsubscribe)
     })
-    const firstWrite = addDoc(messages, {
-      body: bodies[0],
-      from: user.uid,
-      createdAt: serverTimestamp(),
-    })
-    const secondWrite = firstWrite.then(() =>
-      addDoc(messages, {
-        body: bodies[1],
-        from: user.uid,
-        createdAt: serverTimestamp(),
-      })
-    )
-    const [first, , persisted] = await Promise.all([
-      firstWrite,
-      secondWrite,
-      received,
-    ])
+    await send('second-message', bodies[1])
+    const persisted = await received
     assert.deepEqual(
       persisted.map(({ body }) => body),
       bodies
@@ -129,9 +116,12 @@ test(
     )
 
     await signInAnonymously(visitor.auth)
-    await assert.rejects(getDocFromServer(doc(visitor.db, first.path)), {
-      code: 'permission-denied',
-    })
+    await assert.rejects(
+      getDocFromServer(doc(visitor.db, chat.path, 'messages', 'first-message')),
+      {
+        code: 'permission-denied',
+      }
+    )
     const visitorMessages = query(
       collection(visitor.db, chat.path, 'messages'),
       orderBy('createdAt', 'asc')
@@ -155,3 +145,54 @@ test(
     assert.equal(owner.auth.currentUser, null)
   }
 )
+
+for (const schedule of ['sequential', 'overlapping']) {
+  test(
+    'stale empty histories converge for ' +
+      schedule +
+      ' sends from two authenticated clients',
+    { timeout: 20_000 },
+    async (t) => {
+      const first = connectClient(t, schedule + '-first')
+      const second = connectClient(t, schedule + '-second')
+      const reopened = connectClient(t, schedule + '-reopened')
+      const { user } = await signInAnonymously(first.auth)
+      await updateCurrentUser(second.auth, user)
+
+      const owned = ({ db }) => getDocsFromServer(ownedChatsQuery(db, user.uid))
+      const empty = await Promise.all([owned(first), owned(second)])
+      assert.ok(empty.every((result) => result.empty))
+
+      const send = (client, id, body) =>
+        sendChatMessage(client.db, { id, from: user.uid, body }, () => {
+          assert.equal(client.auth.currentUser?.uid, user.uid)
+        })
+      const firstSend = send(first, 'first-message', 'First synthetic message')
+      const sendSecond = () =>
+        send(second, 'second-message', 'Second synthetic message')
+      const secondSend =
+        schedule === 'sequential' ? firstSend.then(sendSecond) : sendSecond()
+      const [chatId, secondChatId] = await Promise.all([firstSend, secondSend])
+      assert.equal(secondChatId, chatId)
+
+      await updateCurrentUser(reopened.auth, user)
+      const [chats, session, messages] = await Promise.all([
+        owned(reopened),
+        getDocFromServer(doc(reopened.db, 'sessions', user.uid)),
+        getDocsFromServer(collection(reopened.db, 'chats', chatId, 'messages')),
+      ])
+      assert.deepEqual(
+        chats.docs.map((entry) => entry.id),
+        [chatId]
+      )
+      assert.equal(session.get('chatId'), chatId)
+      assert.deepEqual(
+        messages.docs.map((entry) => [entry.id, entry.get('body')]),
+        [
+          ['first-message', 'First synthetic message'],
+          ['second-message', 'Second synthetic message'],
+        ]
+      )
+    }
+  )
+}

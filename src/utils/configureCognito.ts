@@ -1,54 +1,74 @@
-/**
- * Configures Amazon Cognito auth in the root loader of the router.
- * @module utils/configureCognito
- * @see {@link dashboard/router/routes.tsx}
- */
-/**
- * Configures Amazon Cognito auth in the root loader of the router.
- * @see {@link dashboard/craco.config.js}.
- */
 import { Amplify } from 'aws-amplify'
+import 'aws-amplify/auth/enable-oauth-listener'
+import { Hub } from 'aws-amplify/utils'
 import CONFIG from '@/utils/config'
+import { normalizeCognitoDomain } from '@/utils/normalizeCognitoDomain'
 
-const requiredConfig = (value: string, name: string): string => {
-  if (!value) {
-    throw new Error(`${name} is not defined`)
+function redirectUrl(value: string): string | undefined {
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return
   }
 
-  return value
+  if (url.username || url.password || url.hash) return
+  if (url.protocol === 'https:') return value
+  if (
+    url.protocol === 'http:' &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+  ) {
+    return value
+  }
 }
 
-function configureCognito(): null {
-  const options = {
-    userPoolId: requiredConfig(CONFIG.USER_POOL_ID, 'USER_POOL_ID'),
-    userPoolClientId: requiredConfig(
-      CONFIG.USER_POOL_CLIENT_ID,
-      'USER_POOL_CLIENT_ID'
-    ),
+export function getCognitoOptions() {
+  const userPoolId = CONFIG.USER_POOL_ID.trim()
+  const userPoolClientId = CONFIG.USER_POOL_CLIENT_ID.trim()
+
+  if (!userPoolId || !userPoolClientId) return
+
+  const domain = normalizeCognitoDomain(CONFIG.COGNITO_DOMAIN)
+  const redirectSignIn = redirectUrl(CONFIG.COGNITO_REDIRECT_SIGN_IN)
+  const redirectSignOut = redirectUrl(CONFIG.COGNITO_REDIRECT_SIGN_OUT)
+
+  const oauth =
+    CONFIG.IDP_ENABLED && domain && redirectSignIn && redirectSignOut
+      ? {
+          domain,
+          scopes: ['openid', 'email', 'profile'],
+          redirectSignIn: [redirectSignIn],
+          redirectSignOut: [redirectSignOut],
+          responseType: 'code' as const,
+        }
+      : undefined
+
+  return {
+    userPoolId,
+    userPoolClientId,
+    ...(oauth && { loginWith: { oauth } }),
   }
-
-  const oauth = {
-    domain: requiredConfig(CONFIG.COGNITO_DOMAIN, 'COGNITO_DOMAIN'),
-    scopes: ['openid', 'email', 'profile'],
-    redirectSignIn: [CONFIG.COGNITO_REDIRECT_SIGN_IN],
-    redirectSignOut: [CONFIG.COGNITO_REDIRECT_SIGN_OUT],
-    responseType: 'code' as const,
-  }
-
-  // Configure Amplify Auth with the Cognito User Pool
-  Amplify.configure({
-    Auth: {
-      Cognito: {
-        ...options,
-        loginWith: {
-          oauth,
-        },
-      },
-    },
-  })
-
-  // a loader has to return something or null
-  return null
 }
 
-export default configureCognito
+export type FederatedSignInResult = 'signed-in' | 'failed'
+
+export default function configureCognito(
+  onFederatedSignIn: (result: FederatedSignInResult) => void
+) {
+  const Cognito = getCognitoOptions()
+  if (!Cognito) return
+
+  // Amplify starts processing a returned OAuth redirect during configuration.
+  const stopListening = Cognito.loginWith
+    ? Hub.listen('auth', ({ payload }) => {
+        if (payload.event === 'signInWithRedirect') {
+          onFederatedSignIn('signed-in')
+        } else if (payload.event === 'signInWithRedirect_failure') {
+          onFederatedSignIn('failed')
+        }
+      })
+    : undefined
+
+  Amplify.configure({ Auth: { Cognito } })
+  return stopListening
+}

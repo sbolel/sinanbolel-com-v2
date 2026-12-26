@@ -17,9 +17,14 @@ const AppBar = styled(MuiAppBar, {
     easing: theme.transitions.easing.sharp,
     duration: theme.transitions.duration.leavingScreen,
   }),
+  [theme.breakpoints.down('sm')]: {
+    transition: 'none',
+  },
   ...(open && {
-    marginLeft: MuiDrawerWidth,
-    width: `calc(100% - ${MuiDrawerWidth}px)`,
+    [theme.breakpoints.up('sm')]: {
+      marginLeft: MuiDrawerWidth,
+      width: `calc(100% - ${MuiDrawerWidth}px)`,
+    },
     transition: theme.transitions.create(['width', 'margin'], {
       easing: theme.transitions.easing.sharp,
       duration: theme.transitions.duration.enteringScreen,

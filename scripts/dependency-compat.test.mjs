@@ -48,6 +48,19 @@ test('Firebase file discovery and Jest coverage match nested files and respect e
   assert.deepEqual(await coverage.glob(), ['nested/main.js'])
 })
 
+test('the JSDOM test environment can parse and serialize HTML with its scoped parser', () => {
+  const { JSDOM } = requireFrom('jest-environment-jsdom')('jsdom')
+  const dom = new JSDOM('<main><template></template></main>')
+  try {
+    const template = dom.window.document.querySelector('template')
+    template.innerHTML = '<p>Earth 🌍 &amp; sky</p>'
+    assert.equal(template.content.textContent, 'Earth 🌍 & sky')
+    assert.ok(dom.serialize().includes('<p>Earth 🌍 &amp; sky</p>'))
+  } finally {
+    dom.window.close()
+  }
+})
+
 test('Firebase CLI sends a multipart request with matching UUID boundaries', async (t) => {
   const server = createServer(async (request, response) => {
     request.setEncoding('utf8')

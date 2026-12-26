@@ -126,6 +126,33 @@ describe('useAlert', () => {
     })
   })
 
+  test('does not hide a persistent alert on the previous alert timer', () => {
+    const { result } = renderHook(() => useAlert(), { wrapper: Wrapper })
+    act(() => result.current.setAlert(successAlert))
+    act(() => jest.advanceTimersByTime(TIMEOUT / 2))
+    act(() => result.current.setAlert({ ...errorAlert, autoHide: false }))
+    act(() => jest.advanceTimersByTime(TIMEOUT * 2))
+
+    expect(result.current.state).toEqual({
+      isVisible: true,
+      message: errorMessage,
+      severity: 'error',
+    })
+    expect(mockClearAlert).not.toHaveBeenCalled()
+  })
+
+  test('starts a new timer when an alert replaces another timed alert', () => {
+    const { result } = renderHook(() => useAlert(), { wrapper: Wrapper })
+    act(() => result.current.setAlert(successAlert))
+    act(() => jest.advanceTimersByTime(TIMEOUT / 2))
+    act(() => result.current.setAlert(errorAlert))
+    act(() => jest.advanceTimersByTime(TIMEOUT / 2))
+
+    expect(result.current.state.message).toBe(errorMessage)
+    act(() => jest.advanceTimersByTime(TIMEOUT / 2))
+    expect(result.current.state).toEqual(initialState)
+  })
+
   test('calls setData if implemented as a controlled component', async () => {
     const { result } = renderHook(() => useAlert(), { wrapper: Wrapper })
     await act(() => {

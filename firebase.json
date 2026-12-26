@@ -40,7 +40,7 @@
     ],
     "headers": [
       {
-        "regex": "^/((?i:app|auth)(/.*)?|404/?)$",
+        "regex": "^/((?i:app|auth)(/.*)?|404(\\.html)?/?)$",
         "headers": [
           {
             "key": "X-Robots-Tag",
@@ -94,11 +94,24 @@
         ]
       },
       {
+        "source": "**",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "frame-ancestors 'none'"
+          },
+          {
+            "key": "X-Frame-Options",
+            "value": "DENY"
+          }
+        ]
+      },
+      {
         "source": "!/{url/**,__/**,sinan-bolel-resume.pdf,robots.txt,sitemap.xml}",
         "headers": [
           {
             "key": "Content-Security-Policy-Report-Only",
-            "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://cognito-idp.us-east-1.amazonaws.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; frame-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+            "value": "script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"
           }
         ]
       }
@@ -110,38 +123,38 @@
         "type": 302
       },
       {
-        "source": "/@(cal|calendar|meet|book)",
-        "destination": "https://link.sinanbolel.com/url/cal",
+        "regex": "^/(cal|calendar|meet|book|url/cal)/?$",
+        "destination": "https://calendly.com/sinanbolel/",
         "type": 302
       },
       {
-        "source": "/@(git|github|code)",
-        "destination": "https://link.sinanbolel.com/url/github",
+        "regex": "^/(git|github|code|url/github)/?$",
+        "destination": "https://github.com/sbolel",
         "type": 302
       },
       {
-        "source": "/@(linkedin|li|in)",
-        "destination": "https://link.sinanbolel.com/url/linkedin",
+        "regex": "^/(linkedin|li|in|url/linkedin)/?$",
+        "destination": "https://www.linkedin.com/in/sinanbolel/",
         "type": 302
       },
       {
-        "source": "/@(resume|cv)",
-        "destination": "https://link.sinanbolel.com/url/cv",
+        "regex": "^/(resume|cv|url/cv)/?$",
+        "destination": "https://sinanbolel.com/sinan-bolel-resume.pdf",
         "type": 302
       },
       {
         "source": "/resume.pdf",
-        "destination": "https://link.sinanbolel.com/url/cv",
+        "destination": "https://sinanbolel.com/sinan-bolel-resume.pdf",
         "type": 301
       },
       {
-        "source": "/@(stackoverflow|so)",
-        "destination": "https://link.sinanbolel.com/url/stackoverflow",
+        "regex": "^/(stackoverflow|so|url/stackoverflow)/?$",
+        "destination": "https://stackoverflow.com/users/1526037/sbolel",
         "type": 302
       },
       {
-        "source": "/@(twitter)",
-        "destination": "https://link.sinanbolel.com/url/twitter",
+        "regex": "^/(twitter|url/twitter)/?$",
+        "destination": "https://twitter.com/sinbols",
         "type": 302
       }
     ],
@@ -151,13 +164,14 @@
         "dynamicLinks": true
       },
       {
-        "source": "!/url/**",
+        "regex": "^/(?i:app|auth(/(login|logout))?)/?$",
         "destination": "/index.html"
       }
     ]
   },
   "firestore": {
     "database": "(default)",
-    "rules": "firestore.rules"
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
   }
 }

@@ -1,4 +1,4 @@
-import { defineConfig, type PluginOption } from 'vite'
+import { defineConfig, loadEnv, type PluginOption } from 'vite'
 import react from '@vitejs/plugin-react-swc'
 import EnvironmentPlugin from 'vite-plugin-environment'
 import { visualizer } from 'rollup-plugin-visualizer'
@@ -6,12 +6,18 @@ import firebaseConfig from './firebase.json' with { type: 'json' }
 // Import our custom Sass plugin (TypeScript version)
 import sassPlugin from './vite-sass-plugin'
 // Import our custom CSP plugin
-import cspPlugin from './vite-csp-plugin'
+import cspPlugin, { getContentSecurityPolicy } from './vite-csp-plugin'
 
 const previewHeaders = Object.fromEntries(
   firebaseConfig.hosting.headers
     .flatMap(({ headers }) => headers)
-    .filter(({ key }) => key === 'Content-Security-Policy-Report-Only')
+    .filter(({ key }) =>
+      [
+        'Content-Security-Policy',
+        'Content-Security-Policy-Report-Only',
+        'X-Frame-Options',
+      ].includes(key)
+    )
     .map(({ key, value }) => [key, value])
 )
 
@@ -37,7 +43,7 @@ const envDefaults = {
 }
 
 // https://vitejs.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   define: {
     'process.env': {},
     // prettier-ignore
@@ -58,7 +64,7 @@ export default defineConfig({
   },
   plugins: [
     // Add CSP plugin first to ensure headers are set
-    cspPlugin(),
+    cspPlugin(getContentSecurityPolicy(loadEnv(mode, process.cwd(), 'VITE_'))),
     // Add our custom Sass plugin with debugging enabled only in development
     sassPlugin({
       outputStyle:
@@ -78,4 +84,4 @@ export default defineConfig({
     headers: previewHeaders,
   },
   appType: 'spa',
-})
+}))

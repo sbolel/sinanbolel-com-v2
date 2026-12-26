@@ -1,9 +1,7 @@
 /**
  * @module components/AppDrawerButton
  */
-import { Link as RouterLink } from 'react-router'
-import Box from '@mui/material/Box'
-import Link from '@mui/material/Link'
+import { NavLink } from 'react-router'
 import ListItemButton from '@mui/material/ListItemButton'
 import ListItemIcon from '@mui/material/ListItemIcon'
 import ListItemText from '@mui/material/ListItemText'
@@ -27,16 +25,25 @@ const AppDrawerButton: React.FC<AppDrawerButtonProps> = ({
   label,
   to,
 }): React.JSX.Element => (
-  <Link to={to} component={RouterLink}>
-    <ListItemButton sx={{ margin: 'auto', border: '0' }}>
-      {icon && <ListItemIcon>{icon}</ListItemIcon>}
-      <Box
-        aria-hidden
-        sx={{ display: 'inline-block', width: 24, flexShrink: 0 }}
-      />
-      <ListItemText primary={label} />
-    </ListItemButton>
-  </Link>
+  <ListItemButton
+    component={NavLink}
+    to={to}
+    end
+    aria-label={label}
+    sx={{
+      gap: 3,
+      color: 'text.primary',
+      borderInlineStart: '3px solid transparent',
+      '&[aria-current="page"]': {
+        borderInlineStartColor: 'primary.main',
+        bgcolor: 'action.selected',
+      },
+      '&:focus-visible': { outline: '2px solid #051094', outlineOffset: -3 },
+    }}
+  >
+    {icon && <ListItemIcon aria-hidden="true">{icon}</ListItemIcon>}
+    <ListItemText primary={label} />
+  </ListItemButton>
 )
 
 export default AppDrawerButton

@@ -2,9 +2,10 @@
  * Generic React error boundary component.
  * @module components/ErrorBoundary
  */
-import { useNavigate, useRouteError, ErrorResponse } from 'react-router'
+import { Link, isRouteErrorResponse, useRouteError } from 'react-router'
 import Container from '@mui/material/Container'
 import { Routes } from '@/router/constants'
+import { usePageEntry } from '@/router/usePageEntry'
 import {
   GENERIC_ERROR_MESSAGE,
   NOT_FOUND_ERROR_MESSAGE,
@@ -20,40 +21,37 @@ const ErrorMessageMap = new Map<number, string>([
   [404, NOT_FOUND_ERROR_MESSAGE],
 ])
 
-const useErrorMessage = (error: ErrorResponse): string =>
-  ErrorMessageMap.get((error.status || 400) ?? 0) ?? GENERIC_ERROR_MESSAGE
-
-const useErrorTitle = (error: ErrorResponse): string => {
-  if (error.status && error.statusText) {
-    return `${error.status} ${error.statusText}`
-  }
-
-  return `Unknown Error`
-}
-
 /**
  * A generic React error boundary component.
  * @returns {React.JSX.Element}
  */
 const ErrorBoundary: React.FC = (): React.JSX.Element => {
-  const navigate = useNavigate()
-  const error = useRouteError() as ErrorResponse
-  const title = useErrorTitle(error)
-  const message = useErrorMessage(error)
-
-  if (error.status === 401) {
-    setTimeout(() => navigate(Routes.AUTH_LOGOUT), 5000)
-  }
-
-  console.log({ error })
+  const error = useRouteError()
+  const status = isRouteErrorResponse(error) ? error.status : 0
+  const title = status === 401 ? 'Session expired' : 'Page unavailable'
+  const message = ErrorMessageMap.get(status) ?? GENERIC_ERROR_MESSAGE
+  const heading = usePageEntry(title, true)
 
   return (
-    <Container sx={{ m: 3 }}>
-      <Typography variant="h2">{title}</Typography>
-      {error.data && <Typography variant="h3">{error.data}</Typography>}
-      <p aria-label="error-message">
-        <strong>{message}</strong>
-      </p>
+    <Container
+      component="main"
+      sx={{ bgcolor: 'background.paper', color: 'text.primary', py: 4 }}
+    >
+      <Typography
+        component="h1"
+        variant="h3"
+        tabIndex={-1}
+        ref={heading}
+        aria-describedby="route-error-message"
+      >
+        {title}
+      </Typography>
+      <p id="route-error-message">{message}</p>
+      {status === 401 ? (
+        <Link to={Routes.AUTH_LOGOUT}>Sign in again</Link>
+      ) : (
+        <Link to={Routes.ROOT}>Back to home</Link>
+      )}
     </Container>
   )
 }

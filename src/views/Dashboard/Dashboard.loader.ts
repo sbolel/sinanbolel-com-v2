@@ -1,17 +1,20 @@
-/**
- * State loader for react-router data routes that require user's all teams.
- * @module views/Dashboard/Dashboard.loader
- * @see {@link dashboard/Routes}
- */
 import { fetchUserAttributes } from 'aws-amplify/auth'
+import authLoader, { type AuthLoaderData } from '@/router/authLoader'
 
-// @ts-ignore
-const dashboardLoader = async () => {
-  const attributes = await fetchUserAttributes()
-
-  return {
-    username: attributes.preferred_username ?? attributes.email,
-  }
+export interface DashboardLoaderData extends Pick<AuthLoaderData, 'jwtToken'> {
+  username: string
 }
 
-export default dashboardLoader
+export default async function dashboardLoader(): Promise<DashboardLoaderData> {
+  const { jwtToken, usernameFromClaims, canFetchUserAttributes } =
+    await authLoader()
+  // Cognito GetUser requires the administrative app-client scope. Hosted
+  // OAuth sessions configured with OIDC profile scopes already have claims.
+  const attributes = canFetchUserAttributes ? await fetchUserAttributes() : null
+
+  return {
+    jwtToken,
+    username:
+      attributes?.preferred_username ?? attributes?.email ?? usernameFromClaims,
+  }
+}

@@ -12,6 +12,7 @@
     "vite.config.ts",
     "vite-csp-plugin.ts",
     "vite-sass-plugin.ts",
+    "src/utils/normalizeCognitoDomain.ts",
     "firebase.json"
   ]
 }

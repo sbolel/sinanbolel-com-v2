@@ -1,5 +1,4 @@
-# Workflow that lints code, runs tests, and builds the project. On pushes
-# to the main branch, also creates a version and create a release on GitHub.
+# Verify every change and publish a verified build on explicit request.
 name: CI/CD
 
 on:
@@ -13,22 +12,30 @@ on:
       - opened
       - reopened
       - synchronize
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish a GitHub release from main
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CI: true
 
 jobs:
-  test_build_release:
+  test_build:
+    name: test_build_release
     runs-on: ubuntu-latest
-    env:
-      CI: true
-    permissions:
-      contents: write
-      id-token: write
-      issues: write
-      pull-requests: write
+    outputs:
+      release_artifact_id: ${{ steps.release_upload.outputs.artifact-id }}
     steps:
       - name: CHECKOUT
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          persist-credentials: false
 
       - name: INSTALL - vendored Yarn on PATH
         run: |
@@ -76,6 +83,9 @@ jobs:
       - name: LINT, TEST
         run: yarn ci
 
+      - name: BROWSER - synthetic auth and chat
+        run: yarn test:browser
+
       - name: BUILD
         run: yarn build
         env:
@@ -99,9 +109,64 @@ jobs:
           VITE_FIREBASE_MEASUREMENT_ID: ${{ vars.VITE_FIREBASE_MEASUREMENT_ID }}
           VITE_FIREBASE_FIRESTORE_CHAT: ${{ vars.VITE_FIREBASE_FIRESTORE_CHAT }}
 
-      # semantic-release will only run on pushes to main (see package.json)
+      - name: PACKAGE - verified build
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release
+        run: yarn package:release
+
+      - name: UPLOAD - verified build
+        id: release_upload
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-build-${{ github.run_attempt }}
+          path: site-dist.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_release
+    needs: test_build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - name: CHECKOUT
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: INSTALL - vendored Yarn on PATH
+        run: |
+          yarn_bin="$RUNNER_TEMP/yarn-bin"
+          mkdir -p "$yarn_bin"
+          ln -s "$GITHUB_WORKSPACE/.yarn/releases/yarn-4.19.0.cjs" "$yarn_bin/yarn"
+          echo "$yarn_bin" >> "$GITHUB_PATH"
+
+      - name: INSTALL - node.js, yarn
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'yarn'
+          cache-dependency-path: 'yarn.lock'
+
+      - name: INSTALL - dependencies
+        run: yarn install --immutable
+
+      - name: CHECK - verified artifact ID
+        env:
+          RELEASE_ARTIFACT_ID: ${{ needs.test_build.outputs.release_artifact_id }}
+        run: test -n "$RELEASE_ARTIFACT_ID"
+
+      - name: DOWNLOAD - verified build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.test_build.outputs.release_artifact_id }}
+          path: .
+
       - name: RELEASE
         run: yarn semantic-release
-        if: github.ref == 'refs/heads/main'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
