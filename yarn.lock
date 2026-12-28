@@ -95,50 +95,50 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@aws-amplify/api-graphql@npm:4.10.2":
-  version: 4.10.2
-  resolution: "@aws-amplify/api-graphql@npm:4.10.2"
+"@aws-amplify/api-graphql@npm:4.10.3":
+  version: 4.10.3
+  resolution: "@aws-amplify/api-graphql@npm:4.10.3"
   dependencies:
-    "@aws-amplify/api-rest": "npm:4.7.1"
+    "@aws-amplify/api-rest": "npm:4.7.2"
     "@aws-amplify/core": "npm:6.19.3"
     "@aws-amplify/data-schema": "npm:^1.7.0"
     "@aws-sdk/types": "npm:^3.973.6"
     graphql: "npm:15.8.0"
     rxjs: "npm:^7.8.1"
     tslib: "npm:^2.5.0"
-  checksum: 10/adf69d53dbad017e7057e191229d9d456cf4290ada65c638f51ea7a9736fa2ab910523d70cabc266beabab7d0b1a56c81b89c77924b77c2f00a0cba057b299eb
+  checksum: 10/413dcf90003c6fbd771d583f6870e7540de21662b9994acaae4883cc37252f1d07c1bcbfcac64e561770216f6a00a68501d5b802ed04e3ce19e65b3d4112016d
   languageName: node
   linkType: hard
 
-"@aws-amplify/api-rest@npm:4.7.1":
-  version: 4.7.1
-  resolution: "@aws-amplify/api-rest@npm:4.7.1"
+"@aws-amplify/api-rest@npm:4.7.2":
+  version: 4.7.2
+  resolution: "@aws-amplify/api-rest@npm:4.7.2"
   dependencies:
     tslib: "npm:^2.5.0"
   peerDependencies:
     "@aws-amplify/core": ^6.19.0
-  checksum: 10/98df1361ee8f22bdae313976449baff64e6d661ca78ce1ddd90b9cb351acd15317a69c1053119b04a7c386462f7cac9a28e4822f4bb398a0a9754c3ef350838e
+  checksum: 10/16c16a13feb08ef0dc4c592b7e3b35e5ec8a9b0b39cbe08bf9cc20b1eaa85c514a633d8faba140eb65b097056a36f6bb52ece224945b37c02f2b1940b670834e
   languageName: node
   linkType: hard
 
-"@aws-amplify/api@npm:6.4.3":
-  version: 6.4.3
-  resolution: "@aws-amplify/api@npm:6.4.3"
+"@aws-amplify/api@npm:6.4.4":
+  version: 6.4.4
+  resolution: "@aws-amplify/api@npm:6.4.4"
   dependencies:
-    "@aws-amplify/api-graphql": "npm:4.10.2"
-    "@aws-amplify/api-rest": "npm:4.7.1"
+    "@aws-amplify/api-graphql": "npm:4.10.3"
+    "@aws-amplify/api-rest": "npm:4.7.2"
     "@aws-amplify/data-schema": "npm:^1.7.0"
     rxjs: "npm:^7.8.1"
     tslib: "npm:^2.5.0"
   peerDependencies:
     "@aws-amplify/core": ^6.19.0
-  checksum: 10/a073b2bf2cb0bd83055ecb7023d7bb5f3c560593534779ef472a29dd4922d31ad1015d4b99822f9649d4e3d81d188c577dbf3a727208fcc1d2710e63bd87204f
+  checksum: 10/8e919017f501589546341c7b61db5ab49e5161a30e6b19e14d653f0f6196d5753cd8d5d713e3a5f747b45700ad81ac8588803076c8f5c17f157ae527e246910b
   languageName: node
   linkType: hard
 
-"@aws-amplify/auth@npm:6.21.2":
-  version: 6.21.2
-  resolution: "@aws-amplify/auth@npm:6.21.2"
+"@aws-amplify/auth@npm:6.22.0":
+  version: 6.22.0
+  resolution: "@aws-amplify/auth@npm:6.22.0"
   dependencies:
     "@aws-crypto/sha256-js": "npm:5.2.0"
     "@smithy/types": "npm:^3.3.0"
@@ -149,7 +149,7 @@ __metadata:
   peerDependenciesMeta:
     "@aws-amplify/react-native":
       optional: true
-  checksum: 10/b7f2a632c659a5c813dad8558cc68bb4b7209b3bb66f366ff6fa2c22eb48ce00172d7cf5f7c51f535371f39a657077d1dc0eabbfca3d982da2ab3e4cc1b5a289
+  checksum: 10/121ade3dace9fff3565cb0ee6f1b3e2e43dadab549245fe603cdfbeb6988e171cc6f2cb11fbb60f4f717e0cf8665906bfad3c474e8de620258c6a7c84e586606
   languageName: node
   linkType: hard
 
@@ -192,12 +192,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@aws-amplify/datastore@npm:5.1.14":
-  version: 5.1.14
-  resolution: "@aws-amplify/datastore@npm:5.1.14"
+"@aws-amplify/datastore@npm:5.1.15":
+  version: 5.1.15
+  resolution: "@aws-amplify/datastore@npm:5.1.15"
   dependencies:
-    "@aws-amplify/api": "npm:6.4.3"
-    "@aws-amplify/api-graphql": "npm:4.10.2"
+    "@aws-amplify/api": "npm:6.4.4"
+    "@aws-amplify/api-graphql": "npm:4.10.3"
     buffer: "npm:4.9.2"
     idb: "npm:5.0.6"
     immer: "npm:^11.1.9"
@@ -205,7 +205,7 @@ __metadata:
     ulid: "npm:^2.3.0"
   peerDependencies:
     "@aws-amplify/core": ^6.19.0
-  checksum: 10/bfb4f3e242888b8117f6617bdf9e5195e4a3e4c2ca64ccb1ba24aee12ba907b9901706aa5ab6b78c28342971fb1cb063e1194c8a26753a5a99b77f4cbc0b501c
+  checksum: 10/4d0dbfe179bcd74ee442238a2f652dea109c55b93915577a6d0d5a62701cde60869d04f22363e910110bbc737a218abbd7b8600232998777a573018f10615a05
   languageName: node
   linkType: hard
 
@@ -222,9 +222,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@aws-amplify/storage@npm:6.17.0":
-  version: 6.17.0
-  resolution: "@aws-amplify/storage@npm:6.17.0"
+"@aws-amplify/storage@npm:6.18.0":
+  version: 6.18.0
+  resolution: "@aws-amplify/storage@npm:6.18.0"
   dependencies:
     "@aws-sdk/types": "npm:^3.973.6"
     "@smithy/md5-js": "npm:2.0.7"
@@ -234,7 +234,7 @@ __metadata:
     tslib: "npm:^2.5.0"
   peerDependencies:
     "@aws-amplify/core": ^6.19.0
-  checksum: 10/75910660a30f6daa9ef4a2b91f03a0fd8164a71c33ea3ff0657c2644924146126d6e42a85b9175a6c4fd5f24f104e0db7f480eb4283c7d443dd0c4d047d2a3b5
+  checksum: 10/4ecb215f63942a0009cdb846178772b110cbd86ae8e6c2ea4bfe6905137c17c92f66f9cb80acd33bf8e1fb727102a68584f6f4849a27cb75a081edc8c2ec57ed
   languageName: node
   linkType: hard
 
@@ -5396,7 +5396,7 @@ __metadata:
     "@typescript-eslint/parser": "npm:8.74.0"
     "@typescript/native": "npm:typescript@7.0.2"
     "@vitejs/plugin-react-swc": "npm:^4.3.3"
-    aws-amplify: "npm:^6.22.2"
+    aws-amplify: "npm:^6.22.3"
     babel-plugin-transform-import-meta: "npm:^3.1.0"
     classnames: "npm:^2.5.1"
     clipboard-copy: "npm:^4.0.1"
@@ -7788,19 +7788,19 @@ __metadata:
   languageName: node
   linkType: hard
 
-"aws-amplify@npm:^6.22.2":
-  version: 6.22.2
-  resolution: "aws-amplify@npm:6.22.2"
+"aws-amplify@npm:^6.22.3":
+  version: 6.22.3
+  resolution: "aws-amplify@npm:6.22.3"
   dependencies:
     "@aws-amplify/analytics": "npm:7.2.0"
-    "@aws-amplify/api": "npm:6.4.3"
-    "@aws-amplify/auth": "npm:6.21.2"
+    "@aws-amplify/api": "npm:6.4.4"
+    "@aws-amplify/auth": "npm:6.22.0"
     "@aws-amplify/core": "npm:6.19.3"
-    "@aws-amplify/datastore": "npm:5.1.14"
+    "@aws-amplify/datastore": "npm:5.1.15"
     "@aws-amplify/notifications": "npm:2.2.0"
-    "@aws-amplify/storage": "npm:6.17.0"
+    "@aws-amplify/storage": "npm:6.18.0"
     tslib: "npm:^2.5.0"
-  checksum: 10/7d28894fbb002d53a7148f31aefcaa925625c3fab038f48891b3cf4e26f880889e3068b070362b5236861243a657b72d95e869bae33e02f505acb16d57260082
+  checksum: 10/3272bac315f3c49d8b6cf9707b890b40251268abe082716183129244a7fb71953850a27411de8d14c5f1f73455c48a3697194b8ad3be5f20946e702f5921848f
   languageName: node
   linkType: hard
 
