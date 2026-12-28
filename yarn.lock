@@ -5376,7 +5376,7 @@ __metadata:
     "@storybook/addon-links": "npm:11.0.2"
     "@storybook/addon-themes": "npm:11.0.0"
     "@storybook/react": "npm:11.0.2"
-    "@storybook/react-vite": "npm:11.0.0"
+    "@storybook/react-vite": "npm:11.1.0"
     "@swc/core": "npm:^1.16.22"
     "@swc/jest": "npm:^0.2.39"
     "@testing-library/dom": "npm:^10.4.2"
@@ -6052,13 +6052,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@storybook/builder-vite@npm:11.0.0":
-  version: 11.0.0
-  resolution: "@storybook/builder-vite@npm:11.0.0"
+"@storybook/builder-vite@npm:11.1.0":
+  version: 11.1.0
+  resolution: "@storybook/builder-vite@npm:11.1.0"
   peerDependencies:
-    storybook: ^11.0.0
+    storybook: ^11.1.0
     vite: ^6.3.0 || ^7.0.0 || ^8.0.0
-  checksum: 10/6c07ef518a9df50b8b8b7e4aaaf3b0d91ee881f5ff882b8ea402a9434e9101478fb65e69810150d8ddb3bcca4bdfb2b0870ec3f44d13d348fbb8d4c74ea5c891
+  checksum: 10/6750d40368776e5ad6179856e3379b6617eb2f325c012ed17847e3a42e1ca4e9bcf15fe95ca7faa517345cead318ddb850e33950cd85bbe10d86ee80026e479f
   languageName: node
   linkType: hard
 
@@ -6078,19 +6078,19 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@storybook/react-vite@npm:11.0.0":
-  version: 11.0.0
-  resolution: "@storybook/react-vite@npm:11.0.0"
+"@storybook/react-vite@npm:11.1.0":
+  version: 11.1.0
+  resolution: "@storybook/react-vite@npm:11.1.0"
   dependencies:
-    "@storybook/builder-vite": "npm:11.0.0"
-    "@storybook/react": "npm:11.0.0"
+    "@storybook/builder-vite": "npm:11.1.0"
+    "@storybook/react": "npm:11.1.0"
   peerDependencies:
     "@joshwooding/vite-plugin-react-docgen-typescript": ^0.7.0
     react: ^18.0.0 || ^19.0.0
     react-docgen: ^8.0.2
     react-docgen-typescript: ^2.2.2
     react-dom: ^18.0.0 || ^19.0.0
-    storybook: ^11.0.0
+    storybook: ^11.1.0
     typescript: ^5.9.0 || ^6.0.0 || ^7.0.0
     vite: ^6.3.0 || ^7.0.0 || ^8.0.0
   peerDependenciesMeta:
@@ -6100,32 +6100,7 @@ __metadata:
       optional: true
     react-docgen-typescript:
       optional: true
-  checksum: 10/a3b3386d1f653e2494c4ecc0e66e63f91e3137fb91678a3f2a6be548c493471c93c5fd10fc3e42f35f74ae76579422a52f7e23f8fc4229e21408a3d43c6c9a91
-  languageName: node
-  linkType: hard
-
-"@storybook/react@npm:11.0.0":
-  version: 11.0.0
-  resolution: "@storybook/react@npm:11.0.0"
-  peerDependencies:
-    "@types/react": ^18.0.0 || ^19.0.0
-    "@types/react-dom": ^18.0.0 || ^19.0.0
-    react: ^18.0.0 || ^19.0.0
-    react-docgen: ^8.0.2
-    react-docgen-typescript: ^2.2.2
-    react-dom: ^18.0.0 || ^19.0.0
-    storybook: ^11.0.0
-    typescript: ^5.9.0 || ^6.0.0 || ^7.0.0
-  peerDependenciesMeta:
-    "@types/react":
-      optional: true
-    "@types/react-dom":
-      optional: true
-    react-docgen:
-      optional: true
-    react-docgen-typescript:
-      optional: true
-  checksum: 10/6941092e954775981402fe298db54fe217f0f479c8e1bd7fdd8f062fc23e2a816298d8b56af83885095c94f614e146e29c1b5cb0d23acbb90688e69310bd3366
+  checksum: 10/d74a81d670e0b948f1933c816bf68f4e2e9d0d0ff97e5ea95a70cece01dbc6dda2ca997b4219ba1723e6bcd8883be03a6159405224785a3dca9ebeeb7a364fe4
   languageName: node
   linkType: hard
 
@@ -6151,6 +6126,31 @@ __metadata:
     react-docgen-typescript:
       optional: true
   checksum: 10/2cc5cc963aa27c0760e642b4835faf21a189913c4f0e202a286e4ac4b1803c4e3f7405f6f0edb3e31fc9bf651b779db0caa69ef7aff1caeb08a9057b22abfb03
+  languageName: node
+  linkType: hard
+
+"@storybook/react@npm:11.1.0":
+  version: 11.1.0
+  resolution: "@storybook/react@npm:11.1.0"
+  peerDependencies:
+    "@types/react": ^18.0.0 || ^19.0.0
+    "@types/react-dom": ^18.0.0 || ^19.0.0
+    react: ^18.0.0 || ^19.0.0
+    react-docgen: ^8.0.2
+    react-docgen-typescript: ^2.2.2
+    react-dom: ^18.0.0 || ^19.0.0
+    storybook: ^11.1.0
+    typescript: ^5.9.0 || ^6.0.0 || ^7.0.0
+  peerDependenciesMeta:
+    "@types/react":
+      optional: true
+    "@types/react-dom":
+      optional: true
+    react-docgen:
+      optional: true
+    react-docgen-typescript:
+      optional: true
+  checksum: 10/198080c0a4cd42e01ab427f56f599e75304899e304362d407e8466519bc37a2d7456867fa6bd53bf4863f456d7a9562e945111d4abc13b1f1c58634b96ea45c5
   languageName: node
   linkType: hard
 
