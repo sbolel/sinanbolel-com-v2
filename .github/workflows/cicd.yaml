@@ -1,5 +1,4 @@
-# Workflow that lints code, runs tests, and builds the project. On pushes
-# to the main branch, also creates a version and create a release on GitHub.
+# Validate pull requests and main pushes. Publish releases after main passes.
 name: CI/CD
 
 on:
@@ -20,17 +19,16 @@ jobs:
     env:
       CI: true
     permissions:
-      contents: write
-      id-token: write
-      issues: write
-      pull-requests: write
+      contents: read
     steps:
       - name: CHECKOUT
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - name: INSTALL - vendored Yarn on PATH
+      - &vendored-yarn
+        name: INSTALL - vendored Yarn on PATH
         run: |
           yarn_bin="$RUNNER_TEMP/yarn-bin"
           mkdir -p "$yarn_bin"
@@ -70,13 +68,15 @@ jobs:
           key: ${{ runner.os }}-yarn-${{ hashFiles('**/yarn.lock', '.yarnrc.yml') }}
           restore-keys: ${{ runner.os }}-yarn-
 
-      - name: INSTALL - dependencies
+      - &install-dependencies
+        name: INSTALL - dependencies
         run: yarn install --immutable
 
       - name: LINT, TEST
         run: yarn ci
 
-      - name: BUILD
+      - &build
+        name: BUILD
         run: yarn build
         env:
           NODE_ENV: production
@@ -99,9 +99,44 @@ jobs:
           VITE_FIREBASE_MEASUREMENT_ID: ${{ vars.VITE_FIREBASE_MEASUREMENT_ID }}
           VITE_FIREBASE_FIRESTORE_CHAT: ${{ vars.VITE_FIREBASE_FIRESTORE_CHAT }}
 
-      # semantic-release will only run on pushes to main (see package.json)
+  publish:
+    needs: test_build_release
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      needs.test_build_release.result == 'success'
+    runs-on: ubuntu-latest
+    env:
+      CI: true
+    permissions:
+      contents: write # Push release tags and publish GitHub releases and assets.
+      issues: write # Report release failures and comment on released issues.
+      pull-requests: write # Comment on released pull requests.
+    steps:
+      # Rebuild the validated SHA on a fresh runner without caches or artifacts.
+      - name: CHECKOUT
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: VERIFY - checked-out revision
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - *vendored-yarn
+
+      - name: INSTALL - node.js, yarn
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          package-manager-cache: false
+
+      - *install-dependencies
+
+      - *build
+
       - name: RELEASE
         run: yarn semantic-release
-        if: github.ref == 'refs/heads/main'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
